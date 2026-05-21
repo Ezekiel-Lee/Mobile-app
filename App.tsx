@@ -9,20 +9,25 @@ import {
 } from 'react-native';
 
 // Screens
-import TeamRegistrationScreen from './assets/src/screens/auth/TeamRegistrationScreen';
-import SoundPollutionScreen from './assets/src/screens/activities/SoundPollutionScreen';
-import HandFanScreen from './assets/src/screens/activities/HandFanScreen';
-import EarthquakeScreen from './assets/src/screens/activities/EarthquakeScreen';
-import StretchScreen from './assets/src/screens/activities/StretchScreen';
+import TeamRegistrationScreen from './src/screens/auth/TeamRegistrationScreen';
+import SoundPollutionScreen from './src/screens/activities/SoundPollutionScreen';
+import HandFanScreen from './src/screens/activities/HandFanScreen';
+import EarthquakeScreen from './src/screens/activities/EarthquakeScreen';
+import StretchScreen from './src/screens/activities/StretchScreen';
+import ReactionScreen from './src/screens/activities/ReactionScreen';
+import BreathingScreen from './src/screens/activities/BreathingScreen';
+import LeaderboardScreen from './src/screens/LeaderboardScreen';
+import BatteryIndicator from './src/components/common/BatteryIndicator';
+import AdBanner from './src/components/common/AdBanner';
 
 // Types
-import { Team } from './assets/src/types';
+import { Team } from './src/types';
 
 // ─── Placeholder ───────────────────────────────────────────────────────────
 const PlaceholderScreen = ({ name }: { name: string }) => (
   <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f4f5f7' }}>
     <Text style={{ fontSize: 18, color: '#6b778c' }}>{name}</Text>
-    <Text style={{ fontSize: 13, color: '#aaa', marginTop: 8 }}>Coming in Sprint 3</Text>
+    <Text style={{ fontSize: 13, color: '#aaa', marginTop: 8 }}>Coming soon</Text>
   </View>
 );
 
@@ -33,8 +38,8 @@ const activities = [
   { id: 3, title: 'Hand Fan Challenge',             emoji: '🌬️', category: 'Engineering', screen: 'HandFan',        ready: true  },
   { id: 4, title: 'Earthquake-Resistant Structure', emoji: '🏗️', category: 'Engineering', screen: 'Earthquake',     ready: true  },
   { id: 5, title: 'Stretch Speed & Gracefulness',  emoji: '🤸', category: 'Health',       screen: 'Stretch',        ready: true  },
-  { id: 6, title: 'Reaction Board Challenge',       emoji: '⚡', category: 'Health',       screen: 'Reaction',       ready: false },
-  { id: 7, title: 'Breathing Pace Trainer',         emoji: '🫁', category: 'Health',       screen: 'Breathing',      ready: false },
+  { id: 6, title: 'Reaction Board Challenge',       emoji: '⚡', category: 'Health',       screen: 'Reaction',       ready: true  },
+  { id: 7, title: 'Breathing Pace Trainer',         emoji: '🫁', category: 'Health',       screen: 'Breathing',      ready: true  },
 ];
 
 // ─── Home Screen ───────────────────────────────────────────────────────────
@@ -45,14 +50,17 @@ function HomeScreen({ navigation, team }: { navigation: any; team: Team }) {
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 16 }}>
       <View style={styles.teamBanner}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={styles.teamBannerName}>👋 {team.teamName}</Text>
           <Text style={styles.teamBannerMeta}>
             {team.memberNames.join(', ')} · {team.gradeLevel}
           </Text>
         </View>
-        <View style={styles.teamIdBadge}>
-          <Text style={styles.teamIdText}>#{team.discriminator}</Text>
+        <View style={styles.bannerRight}>
+          <BatteryIndicator />
+          <View style={styles.teamIdBadge}>
+            <Text style={styles.teamIdText}>#{team.discriminator}</Text>
+          </View>
         </View>
       </View>
 
@@ -71,7 +79,7 @@ function HomeScreen({ navigation, team }: { navigation: any; team: Team }) {
             </Text>
             {activity.ready
               ? <Text style={styles.readyBadge}>✅ Ready to play</Text>
-              : <Text style={styles.comingSoonBadge}>🔒 Coming in Sprint 3</Text>
+              : <Text style={styles.comingSoonBadge}>🔒 Coming soon</Text>
             }
           </View>
           {activity.ready && <Text style={styles.arrow}>›</Text>}
@@ -93,13 +101,15 @@ function HomeScreen({ navigation, team }: { navigation: any; team: Team }) {
             </Text>
             {activity.ready
               ? <Text style={styles.readyBadge}>✅ Ready to play</Text>
-              : <Text style={styles.comingSoonBadge}>🔒 Coming in Sprint 3</Text>
+              : <Text style={styles.comingSoonBadge}>🔒 Coming soon</Text>
             }
           </View>
           {activity.ready && <Text style={styles.arrow}>›</Text>}
         </TouchableOpacity>
       ))}
-      <View style={{ height: 40 }} />
+
+      <AdBanner />
+      <View style={{ height: 24 }} />
     </ScrollView>
   );
 }
@@ -132,14 +142,24 @@ function ProfileScreen({ team }: { team: Team }) {
           <Text style={styles.profileDetailLabel}>Grade Level</Text>
           <Text style={styles.profileDetailValue}>{team.gradeLevel}</Text>
         </View>
+        <View style={styles.profileDetailRow}>
+          <Text style={styles.profileDetailLabel}>Team ID</Text>
+          <Text style={styles.profileDetailValue} numberOfLines={1}>{team.id}</Text>
+        </View>
+      </View>
+      <View style={styles.profileCard}>
+        <Text style={styles.profileCardTitle}>Activity Progress</Text>
+        {activities.map(a => (
+          <View key={a.id} style={styles.progressRow}>
+            <Text style={{ fontSize: 14 }}>{a.ready ? '✅' : '🔒'}</Text>
+            <Text style={[styles.progressLabel, !a.ready && { color: '#aaa' }]}>
+              {a.emoji} Activity {a.id}: {a.title}
+            </Text>
+          </View>
+        ))}
       </View>
     </ScrollView>
   );
-}
-
-// ─── Leaderboard ───────────────────────────────────────────────────────────
-function LeaderboardScreen() {
-  return <PlaceholderScreen name="🏆 Leaderboard — Coming in Sprint 3" />;
 }
 
 // ─── Stack Navigator ───────────────────────────────────────────────────────
@@ -167,22 +187,16 @@ function ActivitiesStack({ team }: { team: Team }) {
         {() => <EarthquakeScreen teamId={team.id} teamName={team.teamName} />}
       </Stack.Screen>
       <Stack.Screen name="Stretch" options={{ title: 'Stretch Speed & Gracefulness' }}>
-        {() => (
-          <StretchScreen
-            teamId={team.id}
-            teamName={team.teamName}
-            memberNames={team.memberNames}
-          />
-        )}
+        {() => <StretchScreen teamId={team.id} teamName={team.teamName} memberNames={team.memberNames} />}
+      </Stack.Screen>
+      <Stack.Screen name="Reaction" options={{ title: 'Reaction Board Challenge' }}>
+        {() => <ReactionScreen teamId={team.id} teamName={team.teamName} memberNames={team.memberNames} />}
+      </Stack.Screen>
+      <Stack.Screen name="Breathing" options={{ title: 'Breathing Pace Trainer' }}>
+        {() => <BreathingScreen teamId={team.id} teamName={team.teamName} memberNames={team.memberNames} />}
       </Stack.Screen>
       <Stack.Screen name="Parachute" options={{ title: 'Parachute Drop' }}>
-        {() => <PlaceholderScreen name="🪂 Coming in Sprint 3" />}
-      </Stack.Screen>
-      <Stack.Screen name="Reaction" options={{ title: 'Reaction Board' }}>
-        {() => <PlaceholderScreen name="⚡ Coming in Sprint 3" />}
-      </Stack.Screen>
-      <Stack.Screen name="Breathing" options={{ title: 'Breathing Trainer' }}>
-        {() => <PlaceholderScreen name="🫁 Coming in Sprint 3" />}
+        {() => <PlaceholderScreen name="🪂 Parachute Drop — Coming soon" />}
       </Stack.Screen>
     </Stack.Navigator>
   );
@@ -245,52 +259,44 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // ✅ SQLite를 완전히 제거하고 나중에 연결
-    // 지금은 앱이 뜨는지 확인하는 게 우선
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 500); // 500ms 후 무조건 로딩 해제
+    const timer = setTimeout(() => setIsLoading(false), 500);
 
-    // SQLite + 기타 서비스는 백그라운드에서 처리
-    initServices();
+    (async () => {
+      // SQLite init
+      try {
+        const { initDatabase, getTeamLocal } =
+          await import('./src/services/storage/sqliteService');
+        initDatabase();
+        const savedTeam = getTeamLocal();
+        if (savedTeam) setTeam(savedTeam);
+      } catch (e) {
+        console.warn('SQLite init failed:', e);
+      }
+
+      // Notifications (iOS requires explicit permission)
+      try {
+        const { requestNotificationPermission } =
+          await import('./src/services/notifications/notificationService');
+        await requestNotificationPermission();
+      } catch (e) {}
+
+      // Background sync
+      try {
+        const { registerBackgroundSync } =
+          await import('./src/services/background/backgroundSync');
+        await registerBackgroundSync();
+      } catch (e) {}
+    })();
 
     return () => clearTimeout(timer);
   }, []);
-
-  const initServices = async () => {
-    try {
-      // SQLite 초기화
-      const { initDatabase, getTeamLocal } = await import('./src/services/storage/sqliteService');
-      initDatabase();
-      const savedTeam = getTeamLocal();
-      if (savedTeam) {
-        setTeam(savedTeam);
-      }
-    } catch (e) {
-      console.warn('SQLite init failed, continuing without local storage:', e);
-    }
-
-    // 알림 + 백그라운드 싱크 (실패해도 앱은 계속 실행)
-    try {
-      const { requestNotificationPermission } = await import('./src/services/notifications/notificationService');
-      await requestNotificationPermission();
-    } catch (e) {
-      console.warn('Notification permission failed:', e);
-    }
-
-    try {
-      const { registerBackgroundSync } = await import('./src/services/background/backgroundSync');
-      await registerBackgroundSync();
-    } catch (e) {
-      console.warn('Background sync registration failed:', e);
-    }
-  };
 
   if (isLoading) {
     return (
       <View style={styles.splashContainer}>
         <Text style={styles.splashEmoji}>🧪</Text>
         <Text style={styles.splashTitle}>STEMM Lab</Text>
+        <Text style={styles.splashSub}>Real-World STEMM Activities</Text>
         <ActivityIndicator size="large" color="#0052cc" style={{ marginTop: 24 }} />
       </View>
     );
@@ -311,23 +317,20 @@ export default function App() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f4f5f7' },
 
-  splashContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f4f5f7',
-  },
+  splashContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f4f5f7' },
   splashEmoji: { fontSize: 72 },
   splashTitle: { fontSize: 28, fontWeight: 'bold', color: '#172b4d', marginTop: 12 },
+  splashSub: { fontSize: 14, color: '#6b778c', marginTop: 4 },
 
   teamBanner: {
     backgroundColor: '#0052cc', borderRadius: 12, padding: 16, marginBottom: 20,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    flexDirection: 'row', alignItems: 'center',
   },
   teamBannerName: { fontSize: 18, fontWeight: 'bold', color: '#fff' },
   teamBannerMeta: { fontSize: 12, color: '#b3d4ff', marginTop: 4 },
-  teamIdBadge: { backgroundColor: '#ffffff30', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
-  teamIdText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  bannerRight: { alignItems: 'flex-end', gap: 6 },
+  teamIdBadge: { backgroundColor: '#ffffff30', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
+  teamIdText: { color: '#fff', fontWeight: '700', fontSize: 13 },
 
   sectionLabel: {
     fontSize: 13, fontWeight: '700', color: '#42526e',
@@ -361,5 +364,7 @@ const styles = StyleSheet.create({
   profileMemberName: { fontSize: 14, color: '#172b4d' },
   profileDetailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f4f5f7' },
   profileDetailLabel: { fontSize: 13, color: '#6b778c' },
-  profileDetailValue: { fontSize: 13, color: '#172b4d', fontWeight: '600' },
+  profileDetailValue: { fontSize: 13, color: '#172b4d', fontWeight: '600', flex: 1, textAlign: 'right' },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#f4f5f7' },
+  progressLabel: { fontSize: 12, color: '#172b4d', flex: 1 },
 });
