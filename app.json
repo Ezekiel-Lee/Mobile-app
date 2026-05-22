@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "STEMMLAB",
+    "name": "STEMM Lab",
     "slug": "STEMMLAB",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -13,21 +13,49 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.youngho_lee.STEMMLAB"
     },
     "android": {
+      "package": "com.youngho_lee.STEMMLAB",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "permissions": [
+        "RECORD_AUDIO",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-sqlite"
-    ]
+      "expo-sqlite",
+      "expo-camera",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#0052cc"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "f2b72781-707a-4e12-81a5-4b7b325d2b91"
+      },
+      "firebaseApiKey": "AIzaSyCIz_sS_kM9PkJqefWdZei-dO_gkHNkdyM",
+      "firebaseAuthDomain": "stemmlab-dd2a1.firebaseapp.com",
+      "firebaseProjectId": "stemmlab-dd2a1",
+      "firebaseStorageBucket": "stemmlab-dd2a1.firebasestorage.app",
+      "firebaseMessagingSenderId": "548089062734",
+      "firebaseAppId": "1:548089062734:web:ede40c139c8ebd78e8ea1f"
+    }
   }
 }

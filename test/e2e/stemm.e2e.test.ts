@@ -1,8 +1,5 @@
-// tests/e2e/stemm.e2e.test.ts
-// End-to-End Tests for STEMM Lab
-// Run: npx jest tests/e2e/stemm.e2e.test.ts --verbose
+// test/e2e/stemm.e2e.test.ts
 
-// ─── Mock all external dependencies ───────────────────────────────────────
 jest.mock('firebase/firestore', () => ({
   collection: jest.fn(),
   addDoc: jest.fn().mockResolvedValue({ id: 'e2e-doc-id-789' }),
@@ -37,7 +34,6 @@ jest.mock('expo-sqlite', () => ({
   openDatabaseSync: jest.fn(() => mockDb),
 }));
 
-// ─── Simulate app state ────────────────────────────────────────────────────
 interface AppState {
   isAuthenticated: boolean;
   team: any | null;
@@ -60,7 +56,6 @@ function createAppState(): AppState {
   };
 }
 
-// ─── Simulate app actions ──────────────────────────────────────────────────
 async function simulateSignIn(state: AppState): Promise<AppState> {
   const { signInAnonymously } = require('firebase/auth');
   const result = await signInAnonymously();
@@ -68,7 +63,7 @@ async function simulateSignIn(state: AppState): Promise<AppState> {
 }
 
 function simulateRegisterTeam(state: AppState, teamData: any): AppState {
-  mockDb.runSync.mockImplementation(() => {});
+  mockDb.runSync('INSERT INTO teams VALUES (?)', [teamData.teamName]);
   return {
     ...state,
     team: {
@@ -82,7 +77,7 @@ function simulateRegisterTeam(state: AppState, teamData: any): AppState {
 }
 
 function simulateCaptureSoundMeasurement(state: AppState, measurement: any): AppState {
-  mockDb.runSync.mockImplementation(() => {});
+  mockDb.runSync('INSERT INTO sound_measurements VALUES (?)', [measurement]);
   const newMeasurement = {
     id: Date.now().toString(),
     ...measurement,
@@ -93,32 +88,20 @@ function simulateCaptureSoundMeasurement(state: AppState, measurement: any): App
 }
 
 function simulateAddFanDesign(state: AppState, design: any): AppState {
-  mockDb.runSync.mockImplementation(() => {});
-  const newDesign = {
-    id: Date.now().toString(),
-    ...design,
-    wasRight: null,
-  };
+  mockDb.runSync('INSERT INTO fan_designs VALUES (?)', [design]);
+  const newDesign = { id: Date.now().toString(), ...design, wasRight: null };
   return { ...state, fanDesigns: [...state.fanDesigns, newDesign] };
 }
 
 function simulateAddEarthquakeDesign(state: AppState, design: any): AppState {
-  mockDb.runSync.mockImplementation(() => {});
-  const newDesign = {
-    id: Date.now().toString(),
-    ...design,
-    wasRight: null,
-  };
+  mockDb.runSync('INSERT INTO earthquake_designs VALUES (?)', [design]);
+  const newDesign = { id: Date.now().toString(), ...design, wasRight: null };
   return { ...state, earthquakeDesigns: [...state.earthquakeDesigns, newDesign] };
 }
 
 function simulateAddStretchAttempt(state: AppState, attempt: any): AppState {
-  mockDb.runSync.mockImplementation(() => {});
-  const newAttempt = {
-    id: Date.now().toString(),
-    ...attempt,
-    timestamp: new Date(),
-  };
+  mockDb.runSync('INSERT INTO stretch_attempts VALUES (?)', [attempt]);
+  const newAttempt = { id: Date.now().toString(), ...attempt, timestamp: new Date() };
   return { ...state, stretchAttempts: [...state.stretchAttempts, newAttempt] };
 }
 
@@ -133,15 +116,13 @@ async function simulateSubmitResults(state: AppState): Promise<AppState> {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-// E2E TESTS
-// ══════════════════════════════════════════════════════════════════════════
-
 describe('E2E Test – Full App Flow: Register → Activity → Submit', () => {
   let appState: AppState;
 
   beforeEach(() => {
     appState = createAppState();
-    jest.clearAllMocks();
+    mockDb.runSync.mockImplementation(() => {});
+    mockDb.execSync.mockImplementation(() => {});
     mockDb.getFirstSync.mockReturnValue(null);
     mockDb.getAllSync.mockReturnValue([]);
   });
@@ -175,7 +156,6 @@ describe('E2E Test – Full App Flow: Register → Activity → Submit', () => {
       memberNames: ['Basanta', 'Young-Ho'],
       gradeLevel: 'Year 10',
     });
-
     appState = simulateCaptureSoundMeasurement(appState, {
       action: 'Dropping a book',
       prediction: 'Louder than talking',
@@ -183,7 +163,6 @@ describe('E2E Test – Full App Flow: Register → Activity → Submit', () => {
       latitude: -37.8136,
       longitude: 144.9631,
     });
-
     expect(appState.measurements).toHaveLength(1);
     expect(appState.measurements[0].decibels).toBe(85);
     expect(appState.measurements[0].action).toBe('Dropping a book');
@@ -203,10 +182,8 @@ describe('E2E Test – Full App Flow: Register → Activity → Submit', () => {
       latitude: -37.8136,
       longitude: 144.9631,
     });
-
     appState = await simulateSubmitResults(appState);
     expect(appState.submitted).toBe(true);
-
     const { addDoc } = require('firebase/firestore');
     expect(addDoc).toHaveBeenCalled();
   });
@@ -217,50 +194,23 @@ describe('E2E Test – Activity 3: Hand Fan Full Flow', () => {
 
   beforeEach(() => {
     appState = createAppState();
-    appState = simulateRegisterTeam(appState, {
-      teamName: 'Top Solves',
-      memberNames: ['Basanta', 'Young-Ho'],
-      gradeLevel: 'Year 10',
-    });
+    mockDb.runSync.mockImplementation(() => {});
+    mockDb.execSync.mockImplementation(() => {});
+    mockDb.getFirstSync.mockReturnValue(null);
+    mockDb.getAllSync.mockReturnValue([]);
   });
 
   test('Add 3 fan designs and verify all saved', () => {
-    appState = simulateAddFanDesign(appState, {
-      designName: '1cm folds',
-      predictedBend: 30,
-      actualBend: 28,
-      distance: 30,
-      material: 'paper',
-    });
-    appState = simulateAddFanDesign(appState, {
-      designName: 'No folds',
-      predictedBend: 10,
-      actualBend: 8,
-      distance: 30,
-      material: 'paper',
-    });
-    appState = simulateAddFanDesign(appState, {
-      designName: 'Large folds',
-      predictedBend: 45,
-      actualBend: 42,
-      distance: 15,
-      material: 'cardboard',
-    });
-
+    appState = simulateAddFanDesign(appState, { designName: '1cm folds', predictedBend: 30, actualBend: 28, distance: 30, material: 'paper' });
+    appState = simulateAddFanDesign(appState, { designName: 'No folds', predictedBend: 10, actualBend: 8, distance: 30, material: 'paper' });
+    appState = simulateAddFanDesign(appState, { designName: 'Large folds', predictedBend: 45, actualBend: 42, distance: 15, material: 'cardboard' });
     expect(appState.fanDesigns).toHaveLength(3);
     expect(appState.fanDesigns[0].designName).toBe('1cm folds');
     expect(appState.fanDesigns[2].material).toBe('cardboard');
   });
 
   test('Submit fan designs → Firestore called', async () => {
-    appState = simulateAddFanDesign(appState, {
-      designName: '1cm folds',
-      predictedBend: 30,
-      actualBend: 28,
-      distance: 30,
-      material: 'paper',
-    });
-
+    appState = simulateAddFanDesign(appState, { designName: '1cm folds', predictedBend: 30, actualBend: 28, distance: 30, material: 'paper' });
     appState = await simulateSubmitResults(appState);
     expect(appState.submitted).toBe(true);
   });
@@ -271,6 +221,8 @@ describe('E2E Test – Activity 4: Earthquake Full Flow', () => {
 
   beforeEach(() => {
     appState = createAppState();
+    mockDb.runSync.mockImplementation(() => {});
+    mockDb.execSync.mockImplementation(() => {});
     appState = simulateRegisterTeam(appState, {
       teamName: 'Top Solves',
       memberNames: ['Basanta', 'Young-Ho'],
@@ -284,13 +236,8 @@ describe('E2E Test – Activity 4: Earthquake Full Flow', () => {
       { designName: '10 folds + 4 pillars', foldCount: 10, pillarCount: 4, predictedMovement: '+/- 0.5cm', peakMagnitude: 0.15 },
       { designName: '3 folds + 6 pillars', foldCount: 3, pillarCount: 6, predictedMovement: '+/- 2cm', peakMagnitude: 0.6 },
     ];
-
-    designs.forEach(d => {
-      appState = simulateAddEarthquakeDesign(appState, d);
-    });
-
+    designs.forEach(d => { appState = simulateAddEarthquakeDesign(appState, d); });
     expect(appState.earthquakeDesigns).toHaveLength(3);
-    // Best design has lowest peak magnitude
     const best = appState.earthquakeDesigns.reduce((a, b) =>
       a.peakMagnitude < b.peakMagnitude ? a : b
     );
@@ -303,6 +250,8 @@ describe('E2E Test – Activity 5: Stretch Full Flow', () => {
 
   beforeEach(() => {
     appState = createAppState();
+    mockDb.runSync.mockImplementation(() => {});
+    mockDb.execSync.mockImplementation(() => {});
     appState = simulateRegisterTeam(appState, {
       teamName: 'Top Solves',
       memberNames: ['Basanta', 'Young-Ho'],
@@ -315,14 +264,8 @@ describe('E2E Test – Activity 5: Stretch Full Flow', () => {
       { memberName: 'Basanta', movementType: 'Movement 1 – Arm raise', durationSeconds: 20, peakRotationRate: 0.5, averageSmoothness: 78, predictedVibration: '+/- 1cm' },
       { memberName: 'Young-Ho', movementType: 'Movement 1 – Arm raise', durationSeconds: 20, peakRotationRate: 0.3, averageSmoothness: 88, predictedVibration: '+/- 0.5cm' },
     ];
-
-    attempts.forEach(a => {
-      appState = simulateAddStretchAttempt(appState, a);
-    });
-
+    attempts.forEach(a => { appState = simulateAddStretchAttempt(appState, a); });
     expect(appState.stretchAttempts).toHaveLength(2);
-
-    // Compare smoothness between members
     const basanta = appState.stretchAttempts.find(a => a.memberName === 'Basanta');
     const youngHo = appState.stretchAttempts.find(a => a.memberName === 'Young-Ho');
     expect(youngHo!.averageSmoothness).toBeGreaterThan(basanta!.averageSmoothness);
@@ -337,7 +280,6 @@ describe('E2E Test – Activity 5: Stretch Full Flow', () => {
       averageSmoothness: 72,
       predictedVibration: '+/- 1cm',
     });
-
     appState = await simulateSubmitResults(appState);
     expect(appState.submitted).toBe(true);
   });

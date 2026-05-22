@@ -4,10 +4,31 @@ import {
 } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import {
-  SoundActivityResult, HandFanActivityResult,
+  ParachuteActivityResult, SoundActivityResult, HandFanActivityResult,
   EarthquakeActivityResult, StretchActivityResult,
   ReactionActivityResult, BreathingActivityResult,
 } from '../../types';
+
+// ─── Activity 1: Parachute ─────────────────────────────────────────────────
+export async function saveParachuteResult(result: ParachuteActivityResult): Promise<string> {
+  const docRef = await addDoc(collection(db, 'parachute_results'), {
+    ...result,
+    createdAt: Timestamp.fromDate(result.createdAt),
+    attempts: result.attempts.map(a => ({
+      ...a, timestamp: Timestamp.fromDate(a.timestamp),
+    })),
+  });
+  return docRef.id;
+}
+
+export async function getParachuteLeaderboard(): Promise<ParachuteActivityResult[]> {
+  const q = query(collection(db, 'parachute_results'), orderBy('createdAt', 'desc'));
+  const snapshot = await getDocs(q);
+  return snapshot.docs.map(doc => ({
+    ...(doc.data() as ParachuteActivityResult),
+    createdAt: (doc.data().createdAt as Timestamp).toDate(),
+  }));
+}
 
 // ─── Activity 2: Sound ─────────────────────────────────────────────────────
 export async function saveSoundResult(result: SoundActivityResult): Promise<string> {
@@ -33,8 +54,7 @@ export async function getSoundLeaderboard(): Promise<SoundActivityResult[]> {
 // ─── Activity 3: Hand Fan ──────────────────────────────────────────────────
 export async function saveHandFanResult(result: HandFanActivityResult): Promise<string> {
   const docRef = await addDoc(collection(db, 'handfan_results'), {
-    ...result,
-    createdAt: Timestamp.fromDate(result.createdAt),
+    ...result, createdAt: Timestamp.fromDate(result.createdAt),
   });
   return docRef.id;
 }
@@ -51,8 +71,7 @@ export async function getHandFanLeaderboard(): Promise<HandFanActivityResult[]> 
 // ─── Activity 4: Earthquake ────────────────────────────────────────────────
 export async function saveEarthquakeResult(result: EarthquakeActivityResult): Promise<string> {
   const docRef = await addDoc(collection(db, 'earthquake_results'), {
-    ...result,
-    createdAt: Timestamp.fromDate(result.createdAt),
+    ...result, createdAt: Timestamp.fromDate(result.createdAt),
   });
   return docRef.id;
 }

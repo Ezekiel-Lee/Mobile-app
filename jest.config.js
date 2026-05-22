@@ -3,20 +3,20 @@ module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
   testMatch: [
-    '**/tests/unit/**/*.test.ts',
-    '**/tests/integration/**/*.test.ts',
-    '**/tests/e2e/**/*.test.ts',
+    '**/test/unit/**/*.test.ts',
+    '**/test/integration/**/*.test.ts',
+    '**/test/e2e/**/*.test.ts',
   ],
   moduleNameMapper: {
     // Mock native modules that can't run in Node
-    'expo-sqlite': '<rootDir>/tests/__mocks__/expo-sqlite.js',
-    'expo-sensors': '<rootDir>/tests/__mocks__/expo-sensors.js',
-    'expo-battery': '<rootDir>/tests/__mocks__/expo-battery.js',
-    'expo-notifications': '<rootDir>/tests/__mocks__/expo-notifications.js',
-    'react-native-google-mobile-ads': '<rootDir>/tests/__mocks__/admob.js',
-    'react-native-maps': '<rootDir>/tests/__mocks__/maps.js',
+    'expo-sqlite': '<rootDir>/test/__mocks__/expo-sqlite.js',
+    'expo-sensors': '<rootDir>/test/__mocks__/expo-sensors.js',
+    'expo-battery': '<rootDir>/test/__mocks__/expo-battery.js',
+    'expo-notifications': '<rootDir>/test/__mocks__/expo-notifications.js',
+    'react-native-google-mobile-ads': '<rootDir>/test/__mocks__/admob.js',
+    'react-native-maps': '<rootDir>/test/__mocks__/maps.js',
   },
-  setupFiles: ['<rootDir>/tests/setup.ts'],
+  setupFilesAfterEnv: ['<rootDir>/test/setup.ts'],
   transform: {
     '^.+\\.tsx?$': ['ts-jest', {
       tsconfig: {

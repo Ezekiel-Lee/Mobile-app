@@ -1,20 +1,29 @@
 // src/services/storage/sqliteService.ts
 import * as SQLite from 'expo-sqlite';
 import {
-  Team, SoundMeasurement, FanDesign,
-  EarthquakeDesign, StretchAttempt,
-  ReactionAttempt, BreathingAttempt,
+  Team, ParachuteAttempt, SoundMeasurement, FanDesign,
+  EarthquakeDesign, StretchAttempt, ReactionAttempt, BreathingAttempt,
 } from '../../types';
 
 const db = SQLite.openDatabaseSync('stemmlab.db');
 
-// ─── Init all tables ───────────────────────────────────────────────────────
 export function initDatabase(): void {
   db.execSync(`
     CREATE TABLE IF NOT EXISTS teams (
       id TEXT PRIMARY KEY, teamName TEXT NOT NULL,
       memberNames TEXT NOT NULL, gradeLevel TEXT NOT NULL,
       discriminator TEXT NOT NULL, createdAt TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS parachute_attempts (
+      id TEXT PRIMARY KEY, teamId TEXT NOT NULL,
+      designName TEXT NOT NULL, dropHeight REAL NOT NULL,
+      toyMassG REAL NOT NULL, predictedTime REAL NOT NULL,
+      actualFallTime REAL NOT NULL, contactTime REAL NOT NULL,
+      bounces INTEGER NOT NULL, finalVelocity REAL NOT NULL,
+      acceleration REAL NOT NULL, netForce REAL NOT NULL,
+      weight REAL NOT NULL, dragForce REAL NOT NULL,
+      gForce REAL NOT NULL, notes TEXT,
+      timestamp TEXT NOT NULL, synced INTEGER DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS sound_measurements (
       id TEXT PRIMARY KEY, teamId TEXT NOT NULL, action TEXT NOT NULL,
@@ -71,6 +80,31 @@ export function getTeamLocal(): Team | null {
   return { ...row, memberNames: JSON.parse(row.memberNames) };
 }
 
+// ─── Activity 1: Parachute ─────────────────────────────────────────────────
+export function saveParachuteAttemptLocal(teamId: string, a: ParachuteAttempt): void {
+  db.runSync(
+    `INSERT OR REPLACE INTO parachute_attempts
+     (id, teamId, designName, dropHeight, toyMassG, predictedTime,
+      actualFallTime, contactTime, bounces, finalVelocity,
+      acceleration, netForce, weight, dragForce, gForce, notes, timestamp, synced)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+    [a.id, teamId, a.designName, a.dropHeight, a.toyMassG, a.predictedTime,
+     a.actualFallTime, a.contactTime, a.bounces ? 1 : 0, a.finalVelocity,
+     a.acceleration, a.netForce, a.weight, a.dragForce, a.gForce,
+     a.notes ?? '', a.timestamp.toISOString()]
+  );
+}
+
+export function getUnsyncedParachuteAttempts(): ParachuteAttempt[] {
+  return db.getAllSync<any>(`SELECT * FROM parachute_attempts WHERE synced = 0`).map(r => ({
+    ...r, timestamp: new Date(r.timestamp), bounces: r.bounces === 1,
+  }));
+}
+
+export function markParachuteAttemptSynced(id: string): void {
+  db.runSync(`UPDATE parachute_attempts SET synced = 1 WHERE id = ?`, [id]);
+}
+
 // ─── Activity 2: Sound ─────────────────────────────────────────────────────
 export function saveSoundMeasurementLocal(teamId: string, m: SoundMeasurement): void {
   db.runSync(
@@ -84,19 +118,14 @@ export function saveSoundMeasurementLocal(teamId: string, m: SoundMeasurement): 
 }
 
 export function getSoundMeasurementsLocal(teamId: string): SoundMeasurement[] {
-  const rows = db.getAllSync<any>(
+  return db.getAllSync<any>(
     `SELECT * FROM sound_measurements WHERE teamId = ? ORDER BY timestamp DESC`, [teamId]
-  );
-  return rows.map(r => ({
-    ...r, timestamp: new Date(r.timestamp),
-    wasRight: r.wasRight === null ? null : r.wasRight === 1,
-  }));
+  ).map(r => ({ ...r, timestamp: new Date(r.timestamp), wasRight: r.wasRight === null ? null : r.wasRight === 1 }));
 }
 
 export function getUnsyncedSoundMeasurements(): SoundMeasurement[] {
   return db.getAllSync<any>(`SELECT * FROM sound_measurements WHERE synced = 0`).map(r => ({
-    ...r, timestamp: new Date(r.timestamp),
-    wasRight: r.wasRight === null ? null : r.wasRight === 1,
+    ...r, timestamp: new Date(r.timestamp), wasRight: r.wasRight === null ? null : r.wasRight === 1,
   }));
 }
 

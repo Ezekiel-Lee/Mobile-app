@@ -10,6 +10,7 @@ import {
 
 // Screens
 import TeamRegistrationScreen from './src/screens/auth/TeamRegistrationScreen';
+import ParachuteScreen from './src/screens/activities/ParachuteScreen';
 import SoundPollutionScreen from './src/screens/activities/SoundPollutionScreen';
 import HandFanScreen from './src/screens/activities/HandFanScreen';
 import EarthquakeScreen from './src/screens/activities/EarthquakeScreen';
@@ -23,17 +24,9 @@ import AdBanner from './src/components/common/AdBanner';
 // Types
 import { Team } from './src/types';
 
-// ─── Placeholder ───────────────────────────────────────────────────────────
-const PlaceholderScreen = ({ name }: { name: string }) => (
-  <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f4f5f7' }}>
-    <Text style={{ fontSize: 18, color: '#6b778c' }}>{name}</Text>
-    <Text style={{ fontSize: 13, color: '#aaa', marginTop: 8 }}>Coming soon</Text>
-  </View>
-);
-
 // ─── Activity list ─────────────────────────────────────────────────────────
 const activities = [
-  { id: 1, title: 'Parachute Drop Challenge',      emoji: '🪂', category: 'Engineering', screen: 'Parachute',      ready: false },
+  { id: 1, title: 'Parachute Drop Challenge',      emoji: '🪂', category: 'Engineering', screen: 'Parachute',      ready: true  },
   { id: 2, title: 'Sound Pollution Hunter',         emoji: '🔊', category: 'Engineering', screen: 'SoundPollution', ready: true  },
   { id: 3, title: 'Hand Fan Challenge',             emoji: '🌬️', category: 'Engineering', screen: 'HandFan',        ready: true  },
   { id: 4, title: 'Earthquake-Resistant Structure', emoji: '🏗️', category: 'Engineering', screen: 'Earthquake',     ready: true  },
@@ -68,21 +61,17 @@ function HomeScreen({ navigation, team }: { navigation: any; team: Team }) {
       {engineering.map(activity => (
         <TouchableOpacity
           key={activity.id}
-          style={[styles.activityCard, !activity.ready && styles.activityCardDisabled]}
-          onPress={() => activity.ready && navigation.navigate(activity.screen)}
-          disabled={!activity.ready}
+          style={styles.activityCard}
+          onPress={() => navigation.navigate(activity.screen)}
         >
           <Text style={styles.activityEmoji}>{activity.emoji}</Text>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.activityTitle, !activity.ready && { color: '#aaa' }]}>
+            <Text style={styles.activityTitle}>
               Activity {activity.id}: {activity.title}
             </Text>
-            {activity.ready
-              ? <Text style={styles.readyBadge}>✅ Ready to play</Text>
-              : <Text style={styles.comingSoonBadge}>🔒 Coming soon</Text>
-            }
+            <Text style={styles.readyBadge}>✅ Ready to play</Text>
           </View>
-          {activity.ready && <Text style={styles.arrow}>›</Text>}
+          <Text style={styles.arrow}>›</Text>
         </TouchableOpacity>
       ))}
 
@@ -90,21 +79,17 @@ function HomeScreen({ navigation, team }: { navigation: any; team: Team }) {
       {health.map(activity => (
         <TouchableOpacity
           key={activity.id}
-          style={[styles.activityCard, !activity.ready && styles.activityCardDisabled]}
-          onPress={() => activity.ready && navigation.navigate(activity.screen)}
-          disabled={!activity.ready}
+          style={styles.activityCard}
+          onPress={() => navigation.navigate(activity.screen)}
         >
           <Text style={styles.activityEmoji}>{activity.emoji}</Text>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.activityTitle, !activity.ready && { color: '#aaa' }]}>
+            <Text style={styles.activityTitle}>
               Activity {activity.id}: {activity.title}
             </Text>
-            {activity.ready
-              ? <Text style={styles.readyBadge}>✅ Ready to play</Text>
-              : <Text style={styles.comingSoonBadge}>🔒 Coming soon</Text>
-            }
+            <Text style={styles.readyBadge}>✅ Ready to play</Text>
           </View>
-          {activity.ready && <Text style={styles.arrow}>›</Text>}
+          <Text style={styles.arrow}>›</Text>
         </TouchableOpacity>
       ))}
 
@@ -151,8 +136,8 @@ function ProfileScreen({ team }: { team: Team }) {
         <Text style={styles.profileCardTitle}>Activity Progress</Text>
         {activities.map(a => (
           <View key={a.id} style={styles.progressRow}>
-            <Text style={{ fontSize: 14 }}>{a.ready ? '✅' : '🔒'}</Text>
-            <Text style={[styles.progressLabel, !a.ready && { color: '#aaa' }]}>
+            <Text style={{ fontSize: 14 }}>✅</Text>
+            <Text style={styles.progressLabel}>
               {a.emoji} Activity {a.id}: {a.title}
             </Text>
           </View>
@@ -162,6 +147,7 @@ function ProfileScreen({ team }: { team: Team }) {
   );
 }
 
+// ─── Leaderboard ───────────────────────────────────────────────────────────
 // ─── Stack Navigator ───────────────────────────────────────────────────────
 const Stack = createStackNavigator();
 
@@ -176,6 +162,9 @@ function ActivitiesStack({ team }: { team: Team }) {
     >
       <Stack.Screen name="Home" options={{ title: '🧪 STEMM Lab' }}>
         {({ navigation }) => <HomeScreen navigation={navigation} team={team} />}
+      </Stack.Screen>
+      <Stack.Screen name="Parachute" options={{ title: 'Parachute Drop Challenge' }}>
+        {() => <ParachuteScreen teamId={team.id} teamName={team.teamName} />}
       </Stack.Screen>
       <Stack.Screen name="SoundPollution" options={{ title: 'Sound Pollution Hunter' }}>
         {() => <SoundPollutionScreen teamId={team.id} teamName={team.teamName} />}
@@ -194,9 +183,6 @@ function ActivitiesStack({ team }: { team: Team }) {
       </Stack.Screen>
       <Stack.Screen name="Breathing" options={{ title: 'Breathing Pace Trainer' }}>
         {() => <BreathingScreen teamId={team.id} teamName={team.teamName} memberNames={team.memberNames} />}
-      </Stack.Screen>
-      <Stack.Screen name="Parachute" options={{ title: 'Parachute Drop' }}>
-        {() => <PlaceholderScreen name="🪂 Parachute Drop — Coming soon" />}
       </Stack.Screen>
     </Stack.Navigator>
   );
@@ -262,25 +248,20 @@ export default function App() {
     const timer = setTimeout(() => setIsLoading(false), 500);
 
     (async () => {
-      // SQLite init
       try {
         const { initDatabase, getTeamLocal } =
           await import('./src/services/storage/sqliteService');
         initDatabase();
         const savedTeam = getTeamLocal();
         if (savedTeam) setTeam(savedTeam);
-      } catch (e) {
-        console.warn('SQLite init failed:', e);
-      }
+      } catch (e) { console.warn('SQLite init failed:', e); }
 
-      // Notifications (iOS requires explicit permission)
       try {
         const { requestNotificationPermission } =
           await import('./src/services/notifications/notificationService');
         await requestNotificationPermission();
       } catch (e) {}
 
-      // Background sync
       try {
         const { registerBackgroundSync } =
           await import('./src/services/background/backgroundSync');
@@ -316,7 +297,6 @@ export default function App() {
 // ─── Styles ───────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f4f5f7' },
-
   splashContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f4f5f7' },
   splashEmoji: { fontSize: 72 },
   splashTitle: { fontSize: 28, fontWeight: 'bold', color: '#172b4d', marginTop: 12 },
@@ -341,11 +321,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4, elevation: 2, gap: 12,
   },
-  activityCardDisabled: { opacity: 0.5 },
   activityEmoji: { fontSize: 28 },
   activityTitle: { fontSize: 14, fontWeight: '600', color: '#172b4d', marginBottom: 4 },
   readyBadge: { fontSize: 12, color: '#006644' },
-  comingSoonBadge: { fontSize: 12, color: '#aaa' },
   arrow: { fontSize: 22, color: '#0052cc', fontWeight: 'bold' },
 
   profileHeader: { alignItems: 'center', marginBottom: 24, paddingTop: 10 },

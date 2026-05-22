@@ -8,6 +8,33 @@ export interface Team {
   discriminator: string;
 }
 
+// ─── Activity 1: Parachute ─────────────────────────────────────────────────
+export interface ParachuteAttempt {
+  id: string;
+  designName: string;
+  dropHeight: number;        // metres
+  toyMassG: number;          // grams
+  predictedTime: number;     // seconds
+  actualFallTime: number;    // seconds
+  contactTime: number;       // seconds
+  bounces: boolean;
+  finalVelocity: number;     // m/s
+  acceleration: number;      // m/s²
+  netForce: number;          // N
+  weight: number;            // N
+  dragForce: number;         // N
+  gForce: number;            // g
+  notes: string;
+  timestamp: Date;
+}
+
+export interface ParachuteActivityResult {
+  teamId: string;
+  teamName: string;
+  attempts: ParachuteAttempt[];
+  createdAt: Date;
+}
+
 // ─── Activity 2: Sound ─────────────────────────────────────────────────────
 export interface SoundMeasurement {
   id: string;
