@@ -16,43 +16,43 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.youngholee.stemmlab"
     },
-   "android": {
-  "package": "com.youngho_lee.stemmlab",
-  "adaptiveIcon": {
-    "foregroundImage": "./assets/adaptive-icon.png",
-    "backgroundColor": "#ffffff"
-  },
-  "edgeToEdgeEnabled": true,
-  "googleMobileAdsAppId": "ca-app-pub-3940256099942544~3347511713",
-  "permissions": [
-    "RECORD_AUDIO",
-    "ACCESS_FINE_LOCATION",
-    "ACCESS_COARSE_LOCATION",
-    "CAMERA",
-    "READ_EXTERNAL_STORAGE",
-    "WRITE_EXTERNAL_STORAGE"
-  ]
-},
+    "android": {
+      "package": "com.youngho_lee.stemmlab",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": true,
+      "googleMobileAdsAppId": "ca-app-pub-7811468202724510~9588365969",
+      "permissions": [
+        "RECORD_AUDIO",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE"
+      ]
+    },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-  "expo-sqlite",
-  "expo-camera",
-  [
-    "expo-notifications",
-    {
-      "icon": "./assets/icon.png",
-      "color": "#0052cc"
-    }
-  ],
-  [
-    "react-native-google-mobile-ads",
-    {
-      "androidAppId": "ca-app-pub-3940256099942544~3347511713"
-    }
-  ]
-],
+      "expo-sqlite",
+      "expo-camera",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#0052cc"
+        }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-7811468202724510~9588365969"
+        }
+      ]
+    ],
     "extra": {
       "eas": {
         "projectId": "f2b72781-707a-4e12-81a5-4b7b325d2b91"
