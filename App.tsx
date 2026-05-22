@@ -8,6 +8,11 @@ import {
   ScrollView, ActivityIndicator,
 } from 'react-native';
 
+// ─── Static imports (required for APK build) ──────────────────────────────
+import { initDatabase, getTeamLocal } from './src/services/storage/sqliteService';
+import { requestNotificationPermission } from './src/services/notifications/notificationService';
+import { registerBackgroundSync } from './src/services/background/backgroundSync';
+
 // Screens
 import TeamRegistrationScreen from './src/screens/auth/TeamRegistrationScreen';
 import ParachuteScreen from './src/screens/activities/ParachuteScreen';
@@ -147,7 +152,6 @@ function ProfileScreen({ team }: { team: Team }) {
   );
 }
 
-// ─── Leaderboard ───────────────────────────────────────────────────────────
 // ─── Stack Navigator ───────────────────────────────────────────────────────
 const Stack = createStackNavigator();
 
@@ -245,31 +249,28 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const timer = setTimeout(() => setIsLoading(false), 500);
-
-    (async () => {
+    async function init() {
       try {
-        const { initDatabase, getTeamLocal } =
-          await import('./src/services/storage/sqliteService');
+        // SQLite 초기화
         initDatabase();
         const savedTeam = getTeamLocal();
         if (savedTeam) setTeam(savedTeam);
-      } catch (e) { console.warn('SQLite init failed:', e); }
+      } catch (e) {
+        console.warn('SQLite init failed:', e);
+      }
 
       try {
-        const { requestNotificationPermission } =
-          await import('./src/services/notifications/notificationService');
         await requestNotificationPermission();
       } catch (e) {}
 
       try {
-        const { registerBackgroundSync } =
-          await import('./src/services/background/backgroundSync');
         await registerBackgroundSync();
       } catch (e) {}
-    })();
 
-    return () => clearTimeout(timer);
+      setIsLoading(false);
+    }
+
+    init();
   }, []);
 
   if (isLoading) {
