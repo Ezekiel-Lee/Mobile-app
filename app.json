@@ -37,16 +37,22 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-sqlite",
-      "expo-camera",
-      [
-        "expo-notifications",
-        {
-          "icon": "./assets/icon.png",
-          "color": "#0052cc"
-        }
-      ]
-    ],
+  "expo-sqlite",
+  "expo-camera",
+  [
+    "expo-notifications",
+    {
+      "icon": "./assets/icon.png",
+      "color": "#0052cc"
+    }
+  ],
+  [
+    "react-native-google-mobile-ads",
+    {
+      "androidAppId": "ca-app-pub-3940256099942544~3347511713"
+    }
+  ]
+],
     "extra": {
       "eas": {
         "projectId": "f2b72781-707a-4e12-81a5-4b7b325d2b91"
