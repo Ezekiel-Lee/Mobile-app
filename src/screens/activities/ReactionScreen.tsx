@@ -6,9 +6,9 @@ import {
 } from 'react-native';
 import { saveReactionResult } from '../../services/firebase/activityService';
 import { saveReactionAttemptLocal } from '../../services/storage/sqliteService';
+import { checkBatteryForActivity } from '../../services/battery/batteryService';
 import { ReactionAttempt, ReactionActivityResult } from '../../types';
 
-// ─── Helpers ───────────────────────────────────────────────────────────────
 function getReactionLabel(ms: number): { label: string; color: string } {
   if (ms < 150) return { label: 'Superhuman ⚡', color: '#403294' };
   if (ms < 200) return { label: 'Excellent 🟢',  color: '#27ae60' };
@@ -30,12 +30,13 @@ const TapReactionGame: React.FC<{
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
 
-  const startGame = () => {
+  const startGame = async () => {
+    // ✅ Battery check before starting
+    const ok = await checkBatteryForActivity('Reaction Game');
+    if (!ok) return;
     setPhase('ready');
     setTooEarly(false);
     setReactionTime(null);
-
-    // Random delay 1-4 seconds
     const delay = 1000 + Math.random() * 3000;
     timeoutRef.current = setTimeout(() => {
       showTimeRef.current = Date.now();
@@ -46,7 +47,6 @@ const TapReactionGame: React.FC<{
 
   const handleTap = () => {
     if (phase === 'ready') {
-      // Too early!
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
       setTooEarly(true);
       setPhase('waiting');
@@ -66,25 +66,20 @@ const TapReactionGame: React.FC<{
       <Text style={styles.gameHandLabel}>
         {hand === 'dominant' ? '✋ Dominant Hand' : '🤚 Non-Dominant Hand'} — {memberName}
       </Text>
-
       {phase === 'waiting' && (
         <>
-          {tooEarly && (
-            <Text style={styles.tooEarlyText}>⚠️ Too early! Wait for the button.</Text>
-          )}
+          {tooEarly && <Text style={styles.tooEarlyText}>⚠️ Too early! Wait for the button.</Text>}
           <TouchableOpacity style={styles.startBtn} onPress={startGame}>
             <Text style={styles.startBtnText}>▶️ Start</Text>
           </TouchableOpacity>
         </>
       )}
-
       {phase === 'ready' && (
         <TouchableOpacity style={styles.waitBox} onPress={handleTap} activeOpacity={1}>
           <Text style={styles.waitText}>Wait for it...</Text>
           <Text style={styles.waitSubtext}>Don't tap yet!</Text>
         </TouchableOpacity>
       )}
-
       {phase === 'tap' && (
         <Animated.View style={{ opacity }}>
           <TouchableOpacity style={styles.tapBox} onPress={handleTap} activeOpacity={0.8}>
@@ -92,7 +87,6 @@ const TapReactionGame: React.FC<{
           </TouchableOpacity>
         </Animated.View>
       )}
-
       {phase === 'result' && reactionTime !== null && (
         <View style={styles.resultBox}>
           <Text style={styles.resultTime}>{reactionTime} ms</Text>
@@ -124,22 +118,16 @@ const TracingChallenge: React.FC<{
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const startTimeRef = useRef<number>(0);
 
-  const startTracing = () => {
-    setHits(0);
-    setMisses(0);
-    setTimeLeft(15);
-    setDone(false);
-    setIsActive(true);
+  const startTracing = async () => {
+    const ok = await checkBatteryForActivity('Tracing Challenge');
+    if (!ok) return;
+    setHits(0); setMisses(0); setTimeLeft(15); setDone(false); setIsActive(true);
     startTimeRef.current = Date.now();
-
-    // Move target every 1.2 seconds
     intervalRef.current = setInterval(() => {
       setTargetX(Math.random() * 80 + 5);
       setTargetY(Math.random() * 60 + 5);
-      setMisses(prev => prev + 1); // Count as miss if not tapped in time
+      setMisses(prev => prev + 1);
     }, 1200);
-
-    // Countdown
     let count = 15;
     timerRef.current = setInterval(() => {
       count--;
@@ -156,8 +144,7 @@ const TracingChallenge: React.FC<{
   const handleTargetTap = () => {
     if (!isActive) return;
     setHits(prev => prev + 1);
-    setMisses(prev => Math.max(0, prev - 1)); // Remove pending miss
-    // Move immediately on hit
+    setMisses(prev => Math.max(0, prev - 1));
     setTargetX(Math.random() * 80 + 5);
     setTargetY(Math.random() * 60 + 5);
   };
@@ -181,13 +168,11 @@ const TracingChallenge: React.FC<{
   return (
     <View style={styles.tracingContainer}>
       <Text style={styles.gameHandLabel}>🎯 Tracing Challenge — {memberName}</Text>
-
       {!isActive && !done && (
         <TouchableOpacity style={styles.startBtn} onPress={startTracing}>
           <Text style={styles.startBtnText}>▶️ Start Tracing</Text>
         </TouchableOpacity>
       )}
-
       {isActive && (
         <View style={styles.tracingArea}>
           <View style={styles.tracingStats}>
@@ -206,7 +191,6 @@ const TracingChallenge: React.FC<{
           </View>
         </View>
       )}
-
       {done && (
         <View style={styles.resultBox}>
           <Text style={styles.resultTime}>
@@ -234,7 +218,6 @@ export default function ReactionScreen({ teamId, teamName, memberNames }: Props)
   const currentMember = memberNames[currentMemberIndex] ?? `Member ${currentMemberIndex + 1}`;
 
   const handleTapResult = useCallback((ms: number, hand: 'dominant' | 'non-dominant') => {
-    const label = getReactionLabel(ms);
     const attempt: ReactionAttempt = {
       id: Date.now().toString(),
       memberName: currentMember,
@@ -273,8 +256,9 @@ export default function ReactionScreen({ teamId, teamName, memberNames }: Props)
       setSubmitted(true);
       Alert.alert('✅ Submitted!', 'Results saved to cloud!');
     } catch {
-      Alert.alert('Offline', 'Saved locally. Will sync when online.');
+      // ✅ Offline fallback
       setSubmitted(true);
+      Alert.alert('📱 Saved Offline', 'Results saved locally and will sync automatically.');
     } finally {
       setIsSaving(false);
     }
@@ -324,15 +308,10 @@ export default function ReactionScreen({ teamId, teamName, memberNames }: Props)
       {activeTab === 'phase1' && (
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Phase 1 – Tap Reaction (Dominant Hand)</Text>
-            <Text style={styles.phaseDesc}>
-              Tap the button as soon as it appears. Tests your dominant hand reaction time.
-            </Text>
-            <TapReactionGame
-              hand="dominant"
-              memberName={currentMember}
-              onResult={(ms) => handleTapResult(ms, 'dominant')}
-            />
+            <Text style={styles.cardTitle}>Phase 1 – Dominant Hand</Text>
+            <Text style={styles.phaseDesc}>Tap as soon as the green button appears.</Text>
+            <TapReactionGame hand="dominant" memberName={currentMember}
+              onResult={(ms) => handleTapResult(ms, 'dominant')} />
           </View>
         </ScrollView>
       )}
@@ -340,15 +319,10 @@ export default function ReactionScreen({ teamId, teamName, memberNames }: Props)
       {activeTab === 'phase2' && (
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Phase 2 – Swap Hands (Non-Dominant)</Text>
-            <Text style={styles.phaseDesc}>
-              Same test with your non-dominant hand. Compare the results!
-            </Text>
-            <TapReactionGame
-              hand="non-dominant"
-              memberName={currentMember}
-              onResult={(ms) => handleTapResult(ms, 'non-dominant')}
-            />
+            <Text style={styles.cardTitle}>Phase 2 – Non-Dominant Hand</Text>
+            <Text style={styles.phaseDesc}>Same test with your non-dominant hand.</Text>
+            <TapReactionGame hand="non-dominant" memberName={currentMember}
+              onResult={(ms) => handleTapResult(ms, 'non-dominant')} />
           </View>
         </ScrollView>
       )}
@@ -357,13 +331,8 @@ export default function ReactionScreen({ teamId, teamName, memberNames }: Props)
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Phase 3 – Tracing Challenge</Text>
-            <Text style={styles.phaseDesc}>
-              Tap the moving target as many times as possible in 15 seconds.
-            </Text>
-            <TracingChallenge
-              memberName={currentMember}
-              onResult={handleTracingResult}
-            />
+            <Text style={styles.phaseDesc}>Tap the moving target as many times as possible in 15 seconds.</Text>
+            <TracingChallenge memberName={currentMember} onResult={handleTracingResult} />
           </View>
         </ScrollView>
       )}
@@ -373,7 +342,6 @@ export default function ReactionScreen({ teamId, teamName, memberNames }: Props)
           {attempts.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyText}>No attempts yet.</Text>
-              <Text style={styles.emptySubtext}>Complete phases 1–3 first.</Text>
             </View>
           ) : (
             <View style={styles.card}>
@@ -394,24 +362,20 @@ export default function ReactionScreen({ teamId, teamName, memberNames }: Props)
                         <Text style={styles.tdSubtext}>Accuracy: {a.accuracyPercent}%</Text>
                       )}
                     </View>
-                    <Text style={[styles.tdText, { flex: 1, fontWeight: 'bold' }]}>
-                      {a.reactionTimeMs}
-                    </Text>
-                    <Text style={[styles.tdText, { flex: 1, color: label.color }]}>
-                      {label.label}
-                    </Text>
+                    <Text style={[styles.tdText, { flex: 1, fontWeight: 'bold' }]}>{a.reactionTimeMs}</Text>
+                    <Text style={[styles.tdText, { flex: 1, color: label.color }]}>{label.label}</Text>
                   </View>
                 );
               })}
             </View>
           )}
-
-          {!submitted
-            ? <TouchableOpacity style={[styles.button, styles.buttonSubmit]} onPress={handleSubmit} disabled={isSaving}>
-                {isSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>✅ Submit to Cloud</Text>}
-              </TouchableOpacity>
-            : <View style={styles.successBox}><Text style={styles.successText}>✅ Submitted!</Text></View>
-          }
+          {!submitted ? (
+            <TouchableOpacity style={[styles.button, styles.buttonSubmit]} onPress={handleSubmit} disabled={isSaving}>
+              {isSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>✅ Submit to Cloud</Text>}
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.successBox}><Text style={styles.successText}>✅ Submitted!</Text></View>
+          )}
         </ScrollView>
       )}
     </View>
@@ -423,41 +387,33 @@ const styles = StyleSheet.create({
   header: { backgroundColor: '#974f0c', padding: 16 },
   headerSub: { fontSize: 12, color: '#ffd8a8', marginTop: 4 },
   title: { fontSize: 15, fontWeight: 'bold', color: '#fff' },
-
   memberScroll: { backgroundColor: '#fff', maxHeight: 48, borderBottomWidth: 1, borderBottomColor: '#dfe1e6' },
   memberScrollContent: { paddingHorizontal: 12, gap: 8, alignItems: 'center', paddingVertical: 8 },
   memberBtn: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: '#dfe1e6', backgroundColor: '#fafbfc' },
   memberBtnActive: { backgroundColor: '#974f0c', borderColor: '#974f0c' },
   memberBtnText: { fontSize: 13, color: '#42526e', fontWeight: '600' },
   memberBtnTextActive: { color: '#fff' },
-
   tabBar: { flexDirection: 'row', backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#dfe1e6' },
   tab: { flex: 1, paddingVertical: 10, alignItems: 'center' },
   tabActive: { borderBottomWidth: 3, borderBottomColor: '#974f0c' },
   tabText: { fontSize: 11, color: '#6b778c', fontWeight: '600' },
   tabTextActive: { color: '#974f0c' },
-
   card: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, elevation: 2 },
   cardTitle: { fontSize: 14, fontWeight: '700', color: '#172b4d', marginBottom: 8, borderLeftWidth: 4, borderLeftColor: '#974f0c', paddingLeft: 8 },
   phaseDesc: { fontSize: 13, color: '#42526e', marginBottom: 16, lineHeight: 20 },
-
   gameBox: { alignItems: 'center', gap: 12 },
   gameHandLabel: { fontSize: 13, fontWeight: '700', color: '#172b4d', marginBottom: 8 },
   startBtn: { backgroundColor: '#974f0c', borderRadius: 8, paddingVertical: 12, paddingHorizontal: 32 },
   startBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   tooEarlyText: { color: '#e74c3c', fontWeight: '600', fontSize: 13 },
-
   waitBox: { width: '100%', height: 140, backgroundColor: '#dfe1e6', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   waitText: { fontSize: 20, fontWeight: 'bold', color: '#42526e' },
   waitSubtext: { fontSize: 13, color: '#6b778c', marginTop: 4 },
-
   tapBox: { width: 200, height: 140, backgroundColor: '#27ae60', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   tapText: { fontSize: 36, fontWeight: 'bold', color: '#fff' },
-
   resultBox: { alignItems: 'center', gap: 8, padding: 16, backgroundColor: '#f4f5f7', borderRadius: 12, width: '100%' },
   resultTime: { fontSize: 36, fontWeight: 'bold', color: '#172b4d' },
   resultLabel: { fontSize: 16, fontWeight: '600' },
-
   tracingContainer: { gap: 12 },
   tracingArea: { gap: 8 },
   tracingStats: { flexDirection: 'row', justifyContent: 'space-around' },
@@ -465,20 +421,17 @@ const styles = StyleSheet.create({
   tracingField: { height: 200, backgroundColor: '#eae6ff', borderRadius: 12, position: 'relative', overflow: 'hidden' },
   tracingTarget: { position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: '#403294', alignItems: 'center', justifyContent: 'center' },
   tracingTargetText: { color: '#fff', fontSize: 20 },
-
   tableHeader: { flexDirection: 'row', backgroundColor: '#974f0c', borderRadius: 6, padding: 8, marginBottom: 4 },
   thCell: { fontSize: 11, color: '#fff', fontWeight: '700' },
   tableRow: { flexDirection: 'row', padding: 8, borderBottomWidth: 1, borderBottomColor: '#f4f5f7', alignItems: 'center' },
   tableRowEven: { backgroundColor: '#fafbfc' },
   tdText: { fontSize: 12, color: '#172b4d' },
   tdSubtext: { fontSize: 10, color: '#6b778c', marginTop: 2 },
-
+  emptyState: { alignItems: 'center', paddingVertical: 60 },
+  emptyText: { fontSize: 16, color: '#6b778c' },
   button: { borderRadius: 8, padding: 14, alignItems: 'center', marginTop: 4 },
   buttonSubmit: { backgroundColor: '#6554c0', marginBottom: 8 },
   buttonText: { color: '#fff', fontWeight: '700', fontSize: 14 },
   successBox: { backgroundColor: '#e3fcef', borderRadius: 8, padding: 14, alignItems: 'center' },
   successText: { color: '#006644', fontWeight: '700', fontSize: 15 },
-  emptyState: { alignItems: 'center', paddingVertical: 60 },
-  emptyText: { fontSize: 16, color: '#6b778c', fontWeight: '600' },
-  emptySubtext: { fontSize: 13, color: '#aaa', marginTop: 4 },
 });

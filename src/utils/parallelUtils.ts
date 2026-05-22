@@ -1,15 +1,17 @@
 // src/utils/parallelUtils.ts
 import {
+  getParachuteLeaderboard,
   getSoundLeaderboard, getHandFanLeaderboard,
   getEarthquakeLeaderboard, getStretchLeaderboard,
   getReactionLeaderboard, getBreathingLeaderboard,
 } from '../services/firebase/activityService';
 import { getBatteryLevel, getBatteryState } from '../services/battery/batteryService';
 
-// ─── Fetch all leaderboards in parallel ───────────────────────────────────
+// ─── Fetch all 7 leaderboards in parallel ─────────────────────────────────
 export async function fetchAllLeaderboardsParallel() {
-  const [sound, handFan, earthquake, stretch, reaction, breathing] =
+  const [parachute, sound, handFan, earthquake, stretch, reaction, breathing] =
     await Promise.allSettled([
+      getParachuteLeaderboard(),
       getSoundLeaderboard(),
       getHandFanLeaderboard(),
       getEarthquakeLeaderboard(),
@@ -19,6 +21,7 @@ export async function fetchAllLeaderboardsParallel() {
     ]);
 
   return {
+    parachute:  parachute.status  === 'fulfilled' ? parachute.value  : [],
     sound:      sound.status      === 'fulfilled' ? sound.value      : [],
     handFan:    handFan.status    === 'fulfilled' ? handFan.value    : [],
     earthquake: earthquake.status === 'fulfilled' ? earthquake.value : [],

@@ -8,31 +8,23 @@ interface GyroscopeData {
   z: number;
 }
 
-interface GyroscopeState {
-  data: GyroscopeData;
-  rotationRate: number;     // overall rotation speed (rad/s)
-  smoothness: number;       // 0–100 score (higher = smoother)
-  isActive: boolean;
-  hasPermission: boolean | null;
-}
-
 export function useGyroscope(sampleRate: number = 100) {
-  const [state, setState] = useState<GyroscopeState>({
-    data: { x: 0, y: 0, z: 0 },
-    rotationRate: 0,
-    smoothness: 100,
-    isActive: false,
-    hasPermission: null,
-  });
+  const [data, setData] = useState<GyroscopeData>({ x: 0, y: 0, z: 0 });
+  const [rotationRate, setRotationRate] = useState(0);
+  const [smoothnessScore, setSmoothnessScore] = useState(100);
+  const [peakRotationRate, setPeakRotationRate] = useState(0);
+  const [isActive, setIsActive] = useState(false);
+  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
 
   const subscriptionRef = useRef<any>(null);
   const prevRateRef = useRef(0);
   const smoothnessWindowRef = useRef<number[]>([]);
+  const peakRef = useRef(0);
 
   useEffect(() => {
     (async () => {
       const { status } = await Gyroscope.requestPermissionsAsync();
-      setState(prev => ({ ...prev, hasPermission: status === 'granted' }));
+      setHasPermission(status === 'granted');
     })();
     return () => stop();
   }, []);
@@ -41,10 +33,19 @@ export function useGyroscope(sampleRate: number = 100) {
     Gyroscope.setUpdateInterval(sampleRate);
     prevRateRef.current = 0;
     smoothnessWindowRef.current = [];
+    peakRef.current = 0;
+    setPeakRotationRate(0);
+    setSmoothnessScore(100);
 
-    subscriptionRef.current = Gyroscope.addListener(data => {
-      const rate = Math.sqrt(data.x ** 2 + data.y ** 2 + data.z ** 2);
+    subscriptionRef.current = Gyroscope.addListener(gyroData => {
+      const rate = Math.sqrt(gyroData.x ** 2 + gyroData.y ** 2 + gyroData.z ** 2);
       const roundedRate = Math.round(rate * 1000) / 1000;
+
+      // Track peak
+      if (rate > peakRef.current) {
+        peakRef.current = rate;
+        setPeakRotationRate(Math.round(rate * 1000) / 1000);
+      }
 
       // Smoothness: measure jerk (rate of change of rotation)
       const jerk = Math.abs(rate - prevRateRef.current);
@@ -56,16 +57,13 @@ export function useGyroscope(sampleRate: number = 100) {
       if (window.length > 10) window.shift();
 
       const avgJerk = window.reduce((a, b) => a + b, 0) / window.length;
-      // Map avgJerk to smoothness score: 0 jerk = 100, 2+ jerk = 0
+      // Map avgJerk to smoothness: 0 jerk = 100, 2+ jerk = 0
       const smoothness = Math.max(0, Math.round(100 - (avgJerk / 2) * 100));
 
-      setState(prev => ({
-        ...prev,
-        data,
-        rotationRate: roundedRate,
-        smoothness,
-        isActive: true,
-      }));
+      setData(gyroData);
+      setRotationRate(roundedRate);
+      setSmoothnessScore(smoothness);
+      setIsActive(true);
     });
   }, [sampleRate]);
 
@@ -74,16 +72,27 @@ export function useGyroscope(sampleRate: number = 100) {
       subscriptionRef.current.remove();
       subscriptionRef.current = null;
     }
-    setState(prev => ({ ...prev, isActive: false }));
+    setIsActive(false);
+  }, []);
+
+  const reset = useCallback(() => {
+    prevRateRef.current = 0;
+    smoothnessWindowRef.current = [];
+    peakRef.current = 0;
+    setPeakRotationRate(0);
+    setSmoothnessScore(100);
+    setRotationRate(0);
   }, []);
 
   return {
-    data: state.data,
-    rotationRate: state.rotationRate,
-    smoothness: state.smoothness,
-    isActive: state.isActive,
-    hasPermission: state.hasPermission,
+    data,
+    rotationRate,
+    smoothnessScore,   // ✅ exported for StretchScreen
+    peakRotationRate,  // ✅ exported for StretchScreen
+    isActive,
+    hasPermission,
     start,
     stop,
+    reset,             // ✅ exported for reset between attempts
   };
 }

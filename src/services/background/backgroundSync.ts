@@ -2,6 +2,7 @@
 import * as TaskManager from 'expo-task-manager';
 import * as BackgroundFetch from 'expo-background-fetch';
 import {
+  getUnsyncedParachuteAttempts, markParachuteAttemptSynced,
   getUnsyncedSoundMeasurements, markSoundMeasurementSynced,
   getUnsyncedFanDesigns, markFanDesignSynced,
   getUnsyncedEarthquakeDesigns, markEarthquakeDesignSynced,
@@ -11,7 +12,7 @@ import {
   getTeamLocal,
 } from '../storage/sqliteService';
 import {
-  saveSoundResult, saveHandFanResult,
+  saveParachuteResult, saveSoundResult, saveHandFanResult,
   saveEarthquakeResult, saveStretchResult,
   saveReactionResult, saveBreathingResult,
 } from '../firebase/activityService';
@@ -30,8 +31,15 @@ TaskManager.defineTask(SYNC_TASK_NAME, async () => {
 
     let didSync = false;
 
-    // Parallel sync for all activities
+    // Parallel sync for all 7 activities
     const syncTasks = [
+      async () => {
+        const items = getUnsyncedParachuteAttempts();
+        if (items.length === 0) return;
+        await saveParachuteResult({ teamId: team.id, teamName: team.teamName, attempts: items, createdAt: new Date() });
+        items.forEach(a => markParachuteAttemptSynced(a.id));
+        didSync = true;
+      },
       async () => {
         const items = getUnsyncedSoundMeasurements();
         if (items.length === 0) return;
@@ -76,7 +84,7 @@ TaskManager.defineTask(SYNC_TASK_NAME, async () => {
       },
     ];
 
-    // Run all sync tasks in parallel
+    // Run all 7 sync tasks in parallel
     await Promise.allSettled(syncTasks.map(task => task()));
 
     return didSync

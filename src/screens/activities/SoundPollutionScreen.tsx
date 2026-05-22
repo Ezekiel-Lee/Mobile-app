@@ -4,7 +4,6 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, Alert, ActivityIndicator,
 } from 'react-native';
-import MapView, { Marker, Circle } from 'react-native-maps';
 import { useSoundMeter } from '../../hooks/useSoundMeter';
 import { useLocation } from '../../hooks/useLocation';
 import { saveSoundResult } from '../../services/firebase/activityService';
@@ -12,6 +11,7 @@ import {
   saveSoundMeasurementLocal,
   getSoundMeasurementsLocal,
 } from '../../services/storage/sqliteService';
+import { checkBatteryForActivity } from '../../services/battery/batteryService';
 import {
   scheduleEngineeringTimer,
   cancelAllNotifications,
@@ -20,20 +20,20 @@ import {
 import { SoundMeasurement, SoundActivityResult } from '../../types';
 
 function getRiskLevel(db: number): { label: string; color: string } {
-  if (db < 30) return { label: 'No risk', color: '#27ae60' };
-  if (db < 60) return { label: 'Safe', color: '#2ecc71' };
-  if (db < 85) return { label: 'Generally safe', color: '#f1c40f' };
-  if (db < 90) return { label: '⚠️ Damage possible', color: '#e67e22' };
-  if (db < 100) return { label: '⚠️ Damage likely', color: '#e74c3c' };
-  if (db < 110) return { label: '🔴 Serious damage', color: '#c0392b' };
-  return { label: '🚨 Immediate damage!', color: '#922b21' };
+  if (db < 30)  return { label: 'No risk',          color: '#27ae60' };
+  if (db < 60)  return { label: 'Safe',             color: '#2ecc71' };
+  if (db < 85)  return { label: 'Generally safe',   color: '#f1c40f' };
+  if (db < 90)  return { label: '⚠️ Damage possible', color: '#e67e22' };
+  if (db < 100) return { label: '⚠️ Damage likely',   color: '#e74c3c' };
+  if (db < 110) return { label: '🔴 Serious damage',  color: '#c0392b' };
+  return               { label: '🚨 Immediate!',      color: '#922b21' };
 }
 
-function getMarkerColor(db: number): string {
-  if (db < 60) return '#27ae60';
-  if (db < 85) return '#f1c40f';
-  if (db < 90) return '#e67e22';
-  return '#e74c3c';
+function getZoneLabel(db: number): string {
+  if (db < 60)  return '🟢 Quiet';
+  if (db < 85)  return '🟡 Moderate';
+  if (db < 90)  return '🟠 Loud';
+  return               '🔴 Dangerous';
 }
 
 const DbGauge: React.FC<{ value: number }> = ({ value }) => {
@@ -56,24 +56,40 @@ const MAX_MEASUREMENTS = 6;
 export default function SoundPollutionScreen({ teamId, teamName }: Props) {
   const { decibels, isRecording, hasPermission, startMeasuring, stopMeasuring } = useSoundMeter();
   const { getCurrentLocation, isLoading: locationLoading } = useLocation();
+
   const [measurements, setMeasurements] = useState<SoundMeasurement[]>([]);
   const [currentAction, setCurrentAction] = useState('');
   const [currentPrediction, setCurrentPrediction] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [activeTab, setActiveTab] = useState<'measure' | 'table' | 'map'>('measure');
+  const [activeTab, setActiveTab] = useState<'measure' | 'table' | 'zones'>('measure');
   const [timerStarted, setTimerStarted] = useState(false);
 
+  // Load previously saved local measurements
   useEffect(() => {
-    const saved = getSoundMeasurementsLocal(teamId);
-    if (saved.length > 0) setMeasurements(saved);
+    try {
+      const saved = getSoundMeasurementsLocal(teamId);
+      if (saved.length > 0) setMeasurements(saved);
+    } catch (e) {
+      console.warn('Could not load local measurements:', e);
+    }
   }, [teamId]);
 
+  // ─── Start timer with battery check ───────────────────────────────────
   const handleStartTimer = async () => {
+    const ok = await checkBatteryForActivity('Sound Pollution Hunter');
+    if (!ok) return;
     await scheduleEngineeringTimer('Sound Pollution Hunter');
     setTimerStarted(true);
     Alert.alert('⏱️ Timer Started', 'You will be notified at 15 and 20 minutes.');
   };
+
+  // ─── Start mic with battery check ─────────────────────────────────────
+  const handleStartMeasuring = useCallback(async () => {
+    const ok = await checkBatteryForActivity('Sound Meter');
+    if (!ok) return;
+    startMeasuring();
+  }, [startMeasuring]);
 
   const handleCapture = useCallback(async () => {
     if (!currentAction.trim()) {
@@ -95,11 +111,20 @@ export default function SoundPollutionScreen({ teamId, teamName }: Props) {
       timestamp: new Date(),
       wasRight: null,
     };
-    saveSoundMeasurementLocal(teamId, newMeasurement);
+
+    try {
+      saveSoundMeasurementLocal(teamId, newMeasurement);
+    } catch (e) {
+      console.warn('Local save failed:', e);
+    }
+
     setMeasurements(prev => [...prev, newMeasurement]);
     setCurrentAction('');
     setCurrentPrediction('');
-    await sendImmediateNotification('📍 Saved', `${newMeasurement.action}: ${newMeasurement.decibels} dB`);
+
+    try {
+      await sendImmediateNotification('📍 Saved', `${newMeasurement.action}: ${newMeasurement.decibels} dB`);
+    } catch (e) {}
   }, [currentAction, currentPrediction, decibels, measurements.length, getCurrentLocation, teamId]);
 
   const toggleWasRight = useCallback((id: string, value: boolean) => {
@@ -123,16 +148,13 @@ export default function SoundPollutionScreen({ teamId, teamName }: Props) {
       setSubmitted(true);
       Alert.alert('✅ Submitted!', 'Results saved to cloud!');
     } catch {
-      Alert.alert('Offline', 'Saved locally. Will sync when online.');
+      // ✅ Offline fallback
       setSubmitted(true);
+      Alert.alert('📱 Saved Offline', 'Results saved locally and will sync automatically.');
     } finally {
       setIsSaving(false);
     }
   }, [measurements, teamId, teamName]);
-
-  const mapRegion = measurements.length > 0
-    ? { latitude: measurements[0].latitude, longitude: measurements[0].longitude, latitudeDelta: 0.001, longitudeDelta: 0.001 }
-    : { latitude: -37.8136, longitude: 144.9631, latitudeDelta: 0.01, longitudeDelta: 0.01 };
 
   if (hasPermission === false) {
     return (
@@ -149,79 +171,112 @@ export default function SoundPollutionScreen({ teamId, teamName }: Props) {
         <View style={styles.headerRow}>
           {!timerStarted
             ? <TouchableOpacity style={styles.timerBtn} onPress={handleStartTimer}>
-                <Text style={styles.timerBtnText}>⏱️ Start 20-min Timer</Text>
+                <Text style={styles.timerBtnText}>⏱️ Start Timer</Text>
               </TouchableOpacity>
-            : <View style={styles.timerActive}><Text style={styles.timerActiveText}>⏱️ Timer Running</Text></View>
+            : <TouchableOpacity style={[styles.timerBtn, styles.timerBtnActive]}
+                onPress={async () => { await cancelAllNotifications(); setTimerStarted(false); }}>
+                <Text style={styles.timerBtnText}>⏹ Stop Timer</Text>
+              </TouchableOpacity>
           }
+          <Text style={styles.headerCount}>{measurements.length}/{MAX_MEASUREMENTS}</Text>
         </View>
       </View>
 
+      {/* Tabs */}
       <View style={styles.tabBar}>
-        {(['measure', 'table', 'map'] as const).map(tab => (
-          <TouchableOpacity key={tab} style={[styles.tab, activeTab === tab && styles.tabActive]} onPress={() => setActiveTab(tab)}>
+        {(['measure', 'table', 'zones'] as const).map(tab => (
+          <TouchableOpacity
+            key={tab}
+            style={[styles.tab, activeTab === tab && styles.tabActive]}
+            onPress={() => setActiveTab(tab)}
+          >
             <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
-              {tab === 'measure' ? '🎙️ Measure' : tab === 'table' ? '📊 Results' : '🗺️ Map'}
+              {tab === 'measure' ? '🎙️ Measure' : tab === 'table' ? `📊 Results (${measurements.length})` : '🗺️ Zones'}
             </Text>
           </TouchableOpacity>
         ))}
       </View>
 
+      {/* ── Tab: Measure ── */}
       {activeTab === 'measure' && (
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Live Sound Meter</Text>
+            <Text style={styles.cardTitle}>📡 Live dB Meter</Text>
             <DbGauge value={decibels} />
-            <TouchableOpacity style={[styles.button, isRecording ? styles.buttonStop : styles.buttonStart]} onPress={isRecording ? stopMeasuring : startMeasuring}>
-              <Text style={styles.buttonText}>{isRecording ? '⏹ Stop Meter' : '▶️ Start Meter'}</Text>
+            <View style={styles.micBtnRow}>
+              {!isRecording
+                ? <TouchableOpacity style={[styles.button, styles.buttonStart]} onPress={handleStartMeasuring}>
+                    <Text style={styles.buttonText}>▶️ Start Meter</Text>
+                  </TouchableOpacity>
+                : <TouchableOpacity style={[styles.button, styles.buttonStop]} onPress={stopMeasuring}>
+                    <Text style={styles.buttonText}>⏹ Stop Meter</Text>
+                  </TouchableOpacity>
+              }
+            </View>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>📝 Capture Reading</Text>
+            <Text style={styles.inputLabel}>Action Name *</Text>
+            <TextInput
+              style={styles.input}
+              value={currentAction}
+              onChangeText={setCurrentAction}
+              placeholder="e.g. Dropping a book, Clapping"
+              placeholderTextColor="#aaa"
+            />
+            <Text style={styles.inputLabel}>Prediction (optional)</Text>
+            <TextInput
+              style={styles.input}
+              value={currentPrediction}
+              onChangeText={setCurrentPrediction}
+              placeholder="e.g. Louder than talking"
+              placeholderTextColor="#aaa"
+            />
+            <TouchableOpacity
+              style={[styles.button, styles.buttonCapture, (!isRecording || locationLoading) && styles.buttonDisabled]}
+              onPress={handleCapture}
+              disabled={!isRecording || locationLoading}
+            >
+              <Text style={styles.buttonText}>
+                {locationLoading ? '📍 Getting GPS...' : '📍 Capture Reading + GPS Tag'}
+              </Text>
             </TouchableOpacity>
           </View>
+
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Record a Measurement</Text>
-            <Text style={styles.inputLabel}>Action</Text>
-            <TextInput style={styles.input} value={currentAction} onChangeText={setCurrentAction} placeholder="e.g. Dropping a book" placeholderTextColor="#aaa" />
-            <Text style={styles.inputLabel}>Your Prediction</Text>
-            <TextInput style={styles.input} value={currentPrediction} onChangeText={setCurrentPrediction} placeholder="e.g. Louder than talking" placeholderTextColor="#aaa" />
-            <Text style={styles.liveDbText}>Current: {decibels} dB</Text>
-            <TouchableOpacity style={[styles.button, styles.buttonCapture]} onPress={handleCapture} disabled={locationLoading || !isRecording}>
-              {locationLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>📍 Capture + GPS ({measurements.length}/{MAX_MEASUREMENTS})</Text>}
-            </TouchableOpacity>
-            {!isRecording && <Text style={styles.hint}>Start the meter before capturing.</Text>}
-          </View>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>📊 Hearing Damage Reference</Text>
+            <Text style={styles.cardTitle}>📊 dB Reference Guide</Text>
             {[
-              { range: '0–30 dB', example: 'Whisper', risk: 'No risk', color: '#27ae60' },
-              { range: '30–60 dB', example: 'Conversation', risk: 'Safe', color: '#2ecc71' },
-              { range: '60–85 dB', example: 'Vacuum cleaner', risk: 'Generally safe', color: '#f1c40f' },
-              { range: '85–90 dB', example: 'Loud classroom', risk: '⚠️ Possible', color: '#e67e22' },
-              { range: '90–100 dB', example: 'Motorbike', risk: '⚠️ Likely', color: '#e74c3c' },
-              { range: '100+ dB', example: 'Rock concert', risk: '🔴 Immediate', color: '#c0392b' },
+              { db: '< 60 dB',   label: 'Safe (conversation)',        color: '#2ecc71' },
+              { db: '60–85 dB',  label: 'Generally safe (traffic)',   color: '#f1c40f' },
+              { db: '85–90 dB',  label: '⚠️ Damage possible (8h+)',   color: '#e67e22' },
+              { db: '90–100 dB', label: '⚠️ Damage likely (2h)',      color: '#e74c3c' },
+              { db: '110+ dB',   label: '🔴 Immediate damage risk',   color: '#c0392b' },
             ].map(row => (
-              <View key={row.range} style={styles.referenceRow}>
-                <Text style={styles.referenceRange}>{row.range}</Text>
-                <Text style={styles.referenceExample}>{row.example}</Text>
-                <Text style={[styles.referenceRisk, { color: row.color }]}>{row.risk}</Text>
+              <View key={row.db} style={styles.refRow}>
+                <Text style={[styles.refDb, { color: row.color }]}>{row.db}</Text>
+                <Text style={styles.refLabel}>{row.label}</Text>
               </View>
             ))}
           </View>
         </ScrollView>
       )}
 
+      {/* ── Tab: Table ── */}
       {activeTab === 'table' && (
         <ScrollView contentContainerStyle={styles.content}>
           {measurements.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyText}>No measurements yet.</Text>
-              <Text style={styles.emptySubtext}>Go to Measure tab to record.</Text>
             </View>
           ) : (
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Results ({measurements.length})</Text>
+              <Text style={styles.cardTitle}>Measurement Results</Text>
               <View style={styles.tableHeader}>
                 <Text style={[styles.thCell, { flex: 2 }]}>Action</Text>
-                <Text style={[styles.thCell, { flex: 1 }]}>Predict</Text>
                 <Text style={[styles.thCell, { flex: 1 }]}>dB</Text>
-                <Text style={[styles.thCell, { flex: 1 }]}>Right?</Text>
+                <Text style={[styles.thCell, { flex: 1 }]}>Risk</Text>
+                <Text style={[styles.thCell, { width: 60 }]}>✓/✗</Text>
               </View>
               {measurements.map((m, idx) => {
                 const risk = getRiskLevel(m.decibels);
@@ -229,22 +284,22 @@ export default function SoundPollutionScreen({ teamId, teamName }: Props) {
                   <View key={m.id} style={[styles.tableRow, idx % 2 === 0 && styles.tableRowEven]}>
                     <View style={{ flex: 2 }}>
                       <Text style={styles.tdText}>{m.action}</Text>
-                      <Text style={styles.locationText}>📍 {m.latitude.toFixed(4)}, {m.longitude.toFixed(4)}</Text>
+                      <Text style={styles.tdSubtext}>
+                        {m.latitude.toFixed(4)}, {m.longitude.toFixed(4)}
+                      </Text>
                     </View>
-                    <Text style={[styles.tdText, { flex: 1 }]}>{m.prediction || '—'}</Text>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.tdText, { color: risk.color, fontWeight: 'bold' }]}>{m.decibels}</Text>
-                      <Text style={[styles.riskBadge, { color: risk.color }]}>{risk.label}</Text>
-                    </View>
-                    <View style={{ flex: 1, flexDirection: 'row', gap: 4, flexWrap: 'wrap' }}>
-                      <TouchableOpacity style={[styles.yesNoBtn, m.wasRight === true && styles.yesNoBtnYes]} onPress={() => toggleWasRight(m.id, true)}>
-                        <Text style={styles.yesNoText}>✓</Text>
+                    <Text style={[styles.tdText, { flex: 1, fontWeight: 'bold', color: risk.color }]}>
+                      {m.decibels}
+                    </Text>
+                    <Text style={[styles.tdText, { flex: 1, color: risk.color, fontSize: 10 }]}>
+                      {risk.label}
+                    </Text>
+                    <View style={{ width: 60, flexDirection: 'row', gap: 4 }}>
+                      <TouchableOpacity onPress={() => toggleWasRight(m.id, true)}>
+                        <Text style={{ opacity: m.wasRight === true ? 1 : 0.3, fontSize: 16 }}>✅</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity style={[styles.yesNoBtn, m.wasRight === false && styles.yesNoBtnNo]} onPress={() => toggleWasRight(m.id, false)}>
-                        <Text style={styles.yesNoText}>✗</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity onPress={() => deleteMeasurement(m.id)}>
-                        <Text style={{ fontSize: 16 }}>🗑</Text>
+                      <TouchableOpacity onPress={() => toggleWasRight(m.id, false)}>
+                        <Text style={{ opacity: m.wasRight === false ? 1 : 0.3, fontSize: 16 }}>❌</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -252,114 +307,117 @@ export default function SoundPollutionScreen({ teamId, teamName }: Props) {
               })}
             </View>
           )}
-          {!submitted
-            ? <TouchableOpacity style={[styles.button, styles.buttonSubmit]} onPress={handleSubmit} disabled={isSaving}>
-                {isSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>✅ Submit to Cloud</Text>}
-              </TouchableOpacity>
-            : <View style={styles.successBox}><Text style={styles.successText}>✅ Results submitted!</Text></View>
-          }
+
+          {!submitted ? (
+            <TouchableOpacity style={[styles.button, styles.buttonSubmit]} onPress={handleSubmit} disabled={isSaving}>
+              {isSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>✅ Submit to Cloud</Text>}
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.successBox}><Text style={styles.successText}>✅ Submitted!</Text></View>
+          )}
         </ScrollView>
       )}
 
-      {activeTab === 'map' && (
-        <View style={{ flex: 1 }}>
-          {measurements.length === 0 ? (
-            <View style={styles.centered}>
-              <Text style={styles.emptyText}>No measurements yet.</Text>
-              <Text style={styles.emptySubtext}>Record some measurements first.</Text>
-            </View>
-          ) : (
-            <>
-              <MapView style={{ flex: 1 }} initialRegion={mapRegion}>
-                {measurements.map(m => {
-                  const risk = getRiskLevel(m.decibels);
+      {/* ── Tab: Zones ── */}
+      {activeTab === 'zones' && (
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>🗺️ Sound Zones</Text>
+            {measurements.length === 0 ? (
+              <Text style={styles.emptyText}>No measurements yet. Record some sounds first.</Text>
+            ) : (
+              <>
+                {[
+                  { label: '🟢 Quiet Zones', filter: (db: number) => db < 60 },
+                  { label: '🟡 Moderate Zones', filter: (db: number) => db >= 60 && db < 85 },
+                  { label: '🟠 Loud Zones', filter: (db: number) => db >= 85 && db < 90 },
+                  { label: '🔴 Dangerous Zones', filter: (db: number) => db >= 90 },
+                ].map(zone => {
+                  const zoneItems = measurements.filter(m => zone.filter(m.decibels));
+                  if (zoneItems.length === 0) return null;
                   return (
-                    <React.Fragment key={m.id}>
-                      <Marker coordinate={{ latitude: m.latitude, longitude: m.longitude }} title={m.action} description={`${m.decibels} dB — ${risk.label}`} pinColor={getMarkerColor(m.decibels)} />
-                      <Circle center={{ latitude: m.latitude, longitude: m.longitude }} radius={m.decibels > 85 ? 8 : 4} fillColor={risk.color + '40'} strokeColor={risk.color} strokeWidth={1} />
-                    </React.Fragment>
+                    <View key={zone.label} style={styles.zoneSection}>
+                      <Text style={styles.zoneTitle}>{zone.label} ({zoneItems.length})</Text>
+                      {zoneItems.map(m => (
+                        <View key={m.id} style={styles.zoneItem}>
+                          <Text style={styles.zoneAction}>{m.action}</Text>
+                          <Text style={styles.zoneDb}>{m.decibels} dB</Text>
+                          <Text style={styles.zoneCoords}>
+                            {m.latitude.toFixed(4)}, {m.longitude.toFixed(4)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
                   );
                 })}
-              </MapView>
-              <View style={styles.mapLegend}>
-                <Text style={styles.mapLegendTitle}>Zone Legend</Text>
-                {[
-                  { color: '#27ae60', label: 'Safe (<60 dB)' },
-                  { color: '#f1c40f', label: 'Moderate (60–85 dB)' },
-                  { color: '#e67e22', label: 'Loud (85–90 dB)' },
-                  { color: '#e74c3c', label: 'Dangerous (90+ dB)' },
-                ].map(item => (
-                  <View key={item.label} style={styles.mapLegendRow}>
-                    <View style={[styles.mapLegendDot, { backgroundColor: item.color }]} />
-                    <Text style={styles.mapLegendText}>{item.label}</Text>
-                  </View>
-                ))}
-              </View>
-            </>
-          )}
-        </View>
+                <View style={styles.earMuffBox}>
+                  <Text style={styles.earMuffText}>
+                    {measurements.some(m => m.decibels >= 85)
+                      ? '🎧 Ear protection recommended for zones above 85 dB!'
+                      : '✅ All zones are within safe hearing limits.'}
+                  </Text>
+                </View>
+              </>
+            )}
+          </View>
+        </ScrollView>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f5f7' },
   content: { padding: 16 },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  errorText: { color: '#e74c3c', fontSize: 16, textAlign: 'center' },
-  header: { backgroundColor: '#0052cc', padding: 16 },
-  headerRow: { flexDirection: 'row', marginTop: 8 },
-  title: { fontSize: 17, fontWeight: 'bold', color: '#fff' },
-  timerBtn: { backgroundColor: '#ffffff30', borderRadius: 8, paddingVertical: 6, paddingHorizontal: 12 },
-  timerBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  timerActive: { backgroundColor: '#00875a', borderRadius: 8, paddingVertical: 6, paddingHorizontal: 12 },
-  timerActiveText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  errorText: { color: '#e74c3c', fontSize: 16 },
+  header: { backgroundColor: '#e53935', padding: 16 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
+  title: { fontSize: 15, fontWeight: 'bold', color: '#fff' },
+  headerCount: { fontSize: 13, color: '#ffcdd2', fontWeight: '700' },
+  timerBtn: { backgroundColor: '#ffffff30', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
+  timerBtnActive: { backgroundColor: '#c62828' },
+  timerBtnText: { color: '#fff', fontWeight: '700', fontSize: 12 },
   tabBar: { flexDirection: 'row', backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#dfe1e6' },
   tab: { flex: 1, paddingVertical: 12, alignItems: 'center' },
-  tabActive: { borderBottomWidth: 3, borderBottomColor: '#0052cc' },
-  tabText: { fontSize: 13, color: '#6b778c', fontWeight: '600' },
-  tabTextActive: { color: '#0052cc' },
+  tabActive: { borderBottomWidth: 3, borderBottomColor: '#e53935' },
+  tabText: { fontSize: 11, color: '#6b778c', fontWeight: '600' },
+  tabTextActive: { color: '#e53935' },
   card: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, elevation: 2 },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: '#172b4d', marginBottom: 12, borderLeftWidth: 4, borderLeftColor: '#0052cc', paddingLeft: 8 },
-  gaugeContainer: { alignItems: 'center', marginBottom: 12 },
+  cardTitle: { fontSize: 14, fontWeight: '700', color: '#172b4d', marginBottom: 12, borderLeftWidth: 4, borderLeftColor: '#e53935', paddingLeft: 8 },
+  gaugeContainer: { alignItems: 'center', paddingVertical: 12 },
   gaugeValue: { fontSize: 48, fontWeight: 'bold', color: '#172b4d' },
-  gaugeBar: { width: '100%', height: 16, backgroundColor: '#dfe1e6', borderRadius: 8, overflow: 'hidden', marginVertical: 8 },
-  gaugeFill: { height: '100%', borderRadius: 8 },
-  gaugeRisk: { fontSize: 13, fontWeight: '600' },
+  gaugeBar: { width: '100%', height: 12, backgroundColor: '#dfe1e6', borderRadius: 6, overflow: 'hidden', marginVertical: 8 },
+  gaugeFill: { height: '100%', borderRadius: 6 },
+  gaugeRisk: { fontSize: 16, fontWeight: '700' },
+  micBtnRow: { marginTop: 8 },
   inputLabel: { fontSize: 13, color: '#42526e', marginBottom: 4, fontWeight: '600' },
   input: { borderWidth: 1, borderColor: '#dfe1e6', borderRadius: 8, padding: 10, fontSize: 14, color: '#172b4d', marginBottom: 10, backgroundColor: '#fafbfc' },
-  liveDbText: { fontSize: 13, color: '#6b778c', marginBottom: 8 },
-  hint: { fontSize: 12, color: '#6b778c', marginTop: 6, fontStyle: 'italic' },
-  button: { borderRadius: 8, padding: 14, alignItems: 'center', marginTop: 4 },
-  buttonStart: { backgroundColor: '#0052cc' },
-  buttonStop: { backgroundColor: '#de350b' },
-  buttonCapture: { backgroundColor: '#00875a' },
-  buttonSubmit: { backgroundColor: '#6554c0', marginBottom: 8 },
-  buttonText: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  tableHeader: { flexDirection: 'row', backgroundColor: '#0052cc', borderRadius: 6, padding: 8, marginBottom: 4 },
+  refRow: { flexDirection: 'row', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#f4f5f7' },
+  refDb: { width: 90, fontSize: 12, fontWeight: '700' },
+  refLabel: { flex: 1, fontSize: 12, color: '#42526e' },
+  tableHeader: { flexDirection: 'row', backgroundColor: '#e53935', borderRadius: 6, padding: 8, marginBottom: 4 },
   thCell: { fontSize: 11, color: '#fff', fontWeight: '700' },
   tableRow: { flexDirection: 'row', padding: 8, borderBottomWidth: 1, borderBottomColor: '#f4f5f7', alignItems: 'center' },
   tableRowEven: { backgroundColor: '#fafbfc' },
   tdText: { fontSize: 12, color: '#172b4d' },
-  locationText: { fontSize: 10, color: '#6b778c', marginTop: 2 },
-  riskBadge: { fontSize: 10, fontWeight: '600' },
-  yesNoBtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#dfe1e6', alignItems: 'center', justifyContent: 'center' },
-  yesNoBtnYes: { backgroundColor: '#00875a' },
-  yesNoBtnNo: { backgroundColor: '#de350b' },
-  yesNoText: { fontSize: 12, color: '#fff', fontWeight: 'bold' },
-  referenceRow: { flexDirection: 'row', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#f4f5f7', alignItems: 'center' },
-  referenceRange: { width: 80, fontSize: 12, fontWeight: '700', color: '#172b4d' },
-  referenceExample: { flex: 1, fontSize: 11, color: '#42526e' },
-  referenceRisk: { fontSize: 11, fontWeight: '600', textAlign: 'right' },
+  tdSubtext: { fontSize: 10, color: '#6b778c', marginTop: 2 },
+  zoneSection: { marginBottom: 16 },
+  zoneTitle: { fontSize: 14, fontWeight: '700', color: '#172b4d', marginBottom: 8 },
+  zoneItem: { backgroundColor: '#f4f5f7', borderRadius: 8, padding: 10, marginBottom: 6 },
+  zoneAction: { fontSize: 13, fontWeight: '600', color: '#172b4d' },
+  zoneDb: { fontSize: 12, color: '#42526e' },
+  zoneCoords: { fontSize: 10, color: '#6b778c' },
+  earMuffBox: { backgroundColor: '#fff3cd', borderRadius: 8, padding: 12, marginTop: 8 },
+  earMuffText: { fontSize: 13, color: '#856404', fontWeight: '600' },
   emptyState: { alignItems: 'center', paddingVertical: 60 },
-  emptyText: { fontSize: 16, color: '#6b778c', fontWeight: '600' },
-  emptySubtext: { fontSize: 13, color: '#aaa', marginTop: 4 },
+  emptyText: { fontSize: 14, color: '#6b778c' },
+  button: { borderRadius: 8, padding: 13, alignItems: 'center', marginBottom: 8 },
+  buttonStart: { backgroundColor: '#e53935' },
+  buttonStop: { backgroundColor: '#de350b' },
+  buttonCapture: { backgroundColor: '#0052cc' },
+  buttonDisabled: { opacity: 0.5 },
+  buttonSubmit: { backgroundColor: '#6554c0' },
+  buttonText: { color: '#fff', fontWeight: '700', fontSize: 14 },
   successBox: { backgroundColor: '#e3fcef', borderRadius: 8, padding: 14, alignItems: 'center', marginBottom: 8 },
   successText: { color: '#006644', fontWeight: '700', fontSize: 15 },
-  mapLegend: { position: 'absolute', bottom: 16, left: 16, backgroundColor: '#fff', borderRadius: 8, padding: 10, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 4, elevation: 3 },
-  mapLegendTitle: { fontSize: 12, fontWeight: '700', color: '#172b4d', marginBottom: 6 },
-  mapLegendRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
-  mapLegendDot: { width: 10, height: 10, borderRadius: 5, marginRight: 6 },
-  mapLegendText: { fontSize: 11, color: '#42526e' },
 });

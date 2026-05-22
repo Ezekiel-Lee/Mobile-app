@@ -1,46 +1,33 @@
-// tests/integration/stemm.integration.test.ts
+// test/integration/stemm.integration.test.ts
 // Integration Tests for STEMM Lab
-// Run: npx jest tests/integration/stemm.integration.test.ts --verbose
 
-// ─── Mock Firebase ─────────────────────────────────────────────────────────
 jest.mock('firebase/firestore', () => ({
   collection: jest.fn(),
   addDoc: jest.fn().mockResolvedValue({ id: 'mock-doc-id-123' }),
   getDocs: jest.fn().mockResolvedValue({
     docs: [
-      {
-        data: () => ({
-          teamId: 'team_001',
-          teamName: 'Top Solves',
-          measurements: [],
-          createdAt: { toDate: () => new Date() },
-        }),
-      },
-    ],
+      { data: () => ({ teamId: 't1', teamName: 'Team A', measurements: [], createdAt: new Date() }) },
+    ]
   }),
   query: jest.fn(),
   orderBy: jest.fn(),
-  Timestamp: {
-    fromDate: jest.fn((d) => d),
-  },
+  Timestamp: { fromDate: jest.fn((d) => d) },
 }));
 
 jest.mock('firebase/auth', () => ({
   signInAnonymously: jest.fn().mockResolvedValue({
-    user: { uid: 'mock-uid-456', isAnonymous: true },
+    user: { uid: 'mock-uid-abc', isAnonymous: true },
   }),
   signOut: jest.fn().mockResolvedValue(undefined),
-  getAuth: jest.fn(),
-  onAuthStateChanged: jest.fn(),
   initializeAuth: jest.fn(),
   getReactNativePersistence: jest.fn(),
+  onAuthStateChanged: jest.fn(),
 }));
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
 
-// ─── Mock expo-sqlite ─────────────────────────────────────────────────────
 const mockDb = {
   execSync: jest.fn(),
   runSync: jest.fn(),
@@ -53,15 +40,18 @@ jest.mock('expo-sqlite', () => ({
 }));
 
 // ══════════════════════════════════════════════════════════════════════════
-// INTEGRATION TESTS
-// ══════════════════════════════════════════════════════════════════════════
-
 describe('Integration Test – Firebase Auth Flow', () => {
+  beforeEach(() => {
+    mockDb.runSync.mockImplementation(() => {});
+    mockDb.execSync.mockImplementation(() => {});
+    mockDb.getFirstSync.mockReturnValue(null);
+    mockDb.getAllSync.mockReturnValue([]);
+  });
+
   test('signInAnonymously returns a user with uid', async () => {
     const { signInAnonymously } = require('firebase/auth');
     const result = await signInAnonymously();
-    expect(result.user).toBeDefined();
-    expect(result.user.uid).toBe('mock-uid-456');
+    expect(result.user.uid).toBe('mock-uid-abc');
     expect(result.user.isAnonymous).toBe(true);
   });
 
@@ -70,113 +60,140 @@ describe('Integration Test – Firebase Auth Flow', () => {
     await expect(signOut()).resolves.toBeUndefined();
   });
 
-  test('Auth → Firestore: save result after sign in', async () => {
+  test('Auth → Firestore: save team result after sign in', async () => {
     const { signInAnonymously } = require('firebase/auth');
     const { addDoc, collection } = require('firebase/firestore');
-
-    const authResult = await signInAnonymously();
-    expect(authResult.user.uid).toBeDefined();
-
-    const docRef = await addDoc(collection({}, 'sound_results'), {
-      teamId: 'team_001',
+    const result = await signInAnonymously();
+    expect(result.user.uid).toBeTruthy();
+    await addDoc(collection({}, 'teams'), {
+      teamId: result.user.uid,
       teamName: 'Top Solves',
-      measurements: [],
-      createdAt: new Date(),
     });
-
-    expect(docRef.id).toBe('mock-doc-id-123');
+    expect(addDoc).toHaveBeenCalled();
   });
 });
 
+// ══════════════════════════════════════════════════════════════════════════
 describe('Integration Test – Firestore Data Flow', () => {
   test('addDoc returns a document ID', async () => {
     const { addDoc, collection } = require('firebase/firestore');
-    const result = await addDoc(collection({}, 'test'), { data: 'test' });
+    const result = await addDoc(collection({}, 'sound_results'), {
+      teamId: 'team1', measurements: [],
+    });
     expect(result.id).toBe('mock-doc-id-123');
   });
 
   test('getDocs returns mock documents', async () => {
-    const { getDocs, query, collection } = require('firebase/firestore');
-    const snapshot = await getDocs(query(collection({}, 'sound_results')));
+    const { getDocs, collection, query, orderBy } = require('firebase/firestore');
+    const q = query(collection({}, 'sound_results'), orderBy('createdAt', 'desc'));
+    const snapshot = await getDocs(q);
     expect(snapshot.docs.length).toBeGreaterThan(0);
-    expect(snapshot.docs[0].data().teamName).toBe('Top Solves');
   });
 
   test('save and retrieve sound result flow', async () => {
-    const { addDoc, getDocs, collection, query } = require('firebase/firestore');
-
-    // Save
-    const saved = await addDoc(collection({}, 'sound_results'), {
-      teamId: 'team_001',
-      teamName: 'Top Solves',
-      measurements: [{ decibels: 75, action: 'Talking' }],
-      createdAt: new Date(),
+    const { addDoc, getDocs, collection, query, orderBy } = require('firebase/firestore');
+    await addDoc(collection({}, 'sound_results'), {
+      teamId: 'team1', teamName: 'Top Solves',
+      measurements: [{ decibels: 85, action: 'Clap' }],
     });
-    expect(saved.id).toBeDefined();
-
-    // Retrieve
-    const snapshot = await getDocs(query(collection({}, 'sound_results')));
+    const q = query(collection({}, 'sound_results'), orderBy('createdAt', 'desc'));
+    const snapshot = await getDocs(q);
+    expect(addDoc).toHaveBeenCalled();
     expect(snapshot.docs.length).toBeGreaterThan(0);
+  });
+
+  test('save parachute result → Firestore called', async () => {
+    const { addDoc, collection } = require('firebase/firestore');
+    await addDoc(collection({}, 'parachute_results'), {
+      teamId: 'team1', teamName: 'Top Solves',
+      attempts: [{ finalVelocity: 2.4, gForce: 4.9 }],
+    });
+    expect(addDoc).toHaveBeenCalled();
   });
 });
 
+// ══════════════════════════════════════════════════════════════════════════
 describe('Integration Test – SQLite Local Storage Flow', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    mockDb.runSync.mockImplementation(() => {});
+    mockDb.execSync.mockImplementation(() => {});
     mockDb.getFirstSync.mockReturnValue(null);
     mockDb.getAllSync.mockReturnValue([]);
   });
 
   test('initDatabase calls execSync to create tables', () => {
     mockDb.execSync.mockImplementation(() => {});
-    expect(() => mockDb.execSync('CREATE TABLE IF NOT EXISTS teams')).not.toThrow();
+    const { initDatabase } = require('../../src/services/storage/sqliteService');
+    initDatabase();
     expect(mockDb.execSync).toHaveBeenCalled();
+    const call = mockDb.execSync.mock.calls[0][0] as string;
+    expect(call).toContain('CREATE TABLE IF NOT EXISTS teams');
   });
 
   test('saveTeamLocal calls runSync with correct params', () => {
-    mockDb.runSync.mockImplementation(() => {});
-    mockDb.runSync(
-      'INSERT OR REPLACE INTO teams VALUES (?, ?, ?, ?, ?, ?)',
-      ['id1', 'Top Solves', '["Basanta","Young-Ho"]', 'Year 10', 'ABCD', new Date().toISOString()]
-    );
-    expect(mockDb.runSync).toHaveBeenCalledTimes(1);
-    expect(mockDb.runSync.mock.calls[0][1][1]).toBe('Top Solves');
+    const { saveTeamLocal } = require('../../src/services/storage/sqliteService');
+    const team = {
+      id: 'team-001',
+      teamName: 'Top Solves',
+      memberNames: ['Basanta', 'Young-Ho'],
+      gradeLevel: 'Year 10',
+      discriminator: 'TS01',
+    };
+    saveTeamLocal(team);
+    expect(mockDb.runSync).toHaveBeenCalled();
   });
 
   test('getTeamLocal returns null when no team saved', () => {
     mockDb.getFirstSync.mockReturnValue(null);
-    const result = mockDb.getFirstSync('SELECT * FROM teams ORDER BY createdAt DESC LIMIT 1');
+    const { getTeamLocal } = require('../../src/services/storage/sqliteService');
+    const result = getTeamLocal();
     expect(result).toBeNull();
   });
 
   test('getSoundMeasurementsLocal returns empty array initially', () => {
     mockDb.getAllSync.mockReturnValue([]);
-    const result = mockDb.getAllSync('SELECT * FROM sound_measurements WHERE teamId = ?', ['team_001']);
-    expect(result).toEqual([]);
+    const { getSoundMeasurementsLocal } = require('../../src/services/storage/sqliteService');
+    const result = getSoundMeasurementsLocal('team-001');
+    expect(result).toHaveLength(0);
   });
 
   test('save measurement then retrieve it', () => {
-    const mockMeasurement = {
-      id: '123',
-      teamId: 'team_001',
-      action: 'Dropping a book',
+    const measurement = {
+      id: Date.now().toString(),
+      action: 'Clapping',
+      prediction: 'Loud',
       decibels: 85,
       latitude: -37.8136,
       longitude: 144.9631,
-      timestamp: new Date().toISOString(),
+      timestamp: new Date(),
       wasRight: null,
-      synced: 0,
     };
-
     mockDb.runSync.mockImplementation(() => {});
-    mockDb.getAllSync.mockReturnValue([mockMeasurement]);
+    mockDb.getAllSync.mockReturnValue([{
+      ...measurement,
+      timestamp: measurement.timestamp.toISOString(),
+      wasRight: null,
+    }]);
+    const { saveSoundMeasurementLocal, getSoundMeasurementsLocal } =
+      require('../../src/services/storage/sqliteService');
+    saveSoundMeasurementLocal('team-001', measurement);
+    const results = getSoundMeasurementsLocal('team-001');
+    expect(results.length).toBeGreaterThan(0);
+  });
 
-    // Save
-    mockDb.runSync('INSERT INTO sound_measurements VALUES (?)', [mockMeasurement]);
-
-    // Retrieve
-    const results = mockDb.getAllSync('SELECT * FROM sound_measurements WHERE teamId = ?', ['team_001']);
-    expect(results.length).toBe(1);
-    expect(results[0].decibels).toBe(85);
+  test('getTeamLocal returns team after save', () => {
+    const mockTeam = {
+      id: 'team-001',
+      teamName: 'Top Solves',
+      memberNames: JSON.stringify(['Basanta', 'Young-Ho']),
+      gradeLevel: 'Year 10',
+      discriminator: 'TS01',
+    };
+    mockDb.getFirstSync.mockReturnValue(mockTeam);
+    const { getTeamLocal } = require('../../src/services/storage/sqliteService');
+    const result = getTeamLocal();
+    expect(result).not.toBeNull();
+    expect(result.teamName).toBe('Top Solves');
+    expect(result.memberNames).toHaveLength(2);
   });
 });

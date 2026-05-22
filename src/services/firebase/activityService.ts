@@ -2,17 +2,32 @@
 import {
   collection, addDoc, getDocs, query, orderBy, Timestamp,
 } from 'firebase/firestore';
-import { db } from '../../config/firebase';
+import { signInAnonymously } from 'firebase/auth';
+import { db, auth } from '../../config/firebase';
 import {
   ParachuteActivityResult, SoundActivityResult, HandFanActivityResult,
   EarthquakeActivityResult, StretchActivityResult,
   ReactionActivityResult, BreathingActivityResult,
 } from '../../types';
 
+// ─── Ensure user is authenticated before Firestore write ──────────────────
+async function ensureAuth(): Promise<void> {
+  if (!auth.currentUser) {
+    try {
+      await signInAnonymously(auth);
+    } catch (e) {
+      console.warn('Anonymous auth failed:', e);
+      throw new Error('Not authenticated');
+    }
+  }
+}
+
 // ─── Activity 1: Parachute ─────────────────────────────────────────────────
 export async function saveParachuteResult(result: ParachuteActivityResult): Promise<string> {
+  await ensureAuth();
   const docRef = await addDoc(collection(db, 'parachute_results'), {
     ...result,
+    uid: auth.currentUser?.uid,
     createdAt: Timestamp.fromDate(result.createdAt),
     attempts: result.attempts.map(a => ({
       ...a, timestamp: Timestamp.fromDate(a.timestamp),
@@ -32,8 +47,10 @@ export async function getParachuteLeaderboard(): Promise<ParachuteActivityResult
 
 // ─── Activity 2: Sound ─────────────────────────────────────────────────────
 export async function saveSoundResult(result: SoundActivityResult): Promise<string> {
+  await ensureAuth();
   const docRef = await addDoc(collection(db, 'sound_results'), {
     ...result,
+    uid: auth.currentUser?.uid,
     createdAt: Timestamp.fromDate(result.createdAt),
     measurements: result.measurements.map(m => ({
       ...m, timestamp: Timestamp.fromDate(m.timestamp),
@@ -53,8 +70,11 @@ export async function getSoundLeaderboard(): Promise<SoundActivityResult[]> {
 
 // ─── Activity 3: Hand Fan ──────────────────────────────────────────────────
 export async function saveHandFanResult(result: HandFanActivityResult): Promise<string> {
+  await ensureAuth();
   const docRef = await addDoc(collection(db, 'handfan_results'), {
-    ...result, createdAt: Timestamp.fromDate(result.createdAt),
+    ...result,
+    uid: auth.currentUser?.uid,
+    createdAt: Timestamp.fromDate(result.createdAt),
   });
   return docRef.id;
 }
@@ -70,8 +90,11 @@ export async function getHandFanLeaderboard(): Promise<HandFanActivityResult[]> 
 
 // ─── Activity 4: Earthquake ────────────────────────────────────────────────
 export async function saveEarthquakeResult(result: EarthquakeActivityResult): Promise<string> {
+  await ensureAuth();
   const docRef = await addDoc(collection(db, 'earthquake_results'), {
-    ...result, createdAt: Timestamp.fromDate(result.createdAt),
+    ...result,
+    uid: auth.currentUser?.uid,
+    createdAt: Timestamp.fromDate(result.createdAt),
   });
   return docRef.id;
 }
@@ -87,8 +110,10 @@ export async function getEarthquakeLeaderboard(): Promise<EarthquakeActivityResu
 
 // ─── Activity 5: Stretch ───────────────────────────────────────────────────
 export async function saveStretchResult(result: StretchActivityResult): Promise<string> {
+  await ensureAuth();
   const docRef = await addDoc(collection(db, 'stretch_results'), {
     ...result,
+    uid: auth.currentUser?.uid,
     createdAt: Timestamp.fromDate(result.createdAt),
     attempts: result.attempts.map(a => ({
       ...a, timestamp: Timestamp.fromDate(a.timestamp),
@@ -108,8 +133,10 @@ export async function getStretchLeaderboard(): Promise<StretchActivityResult[]> 
 
 // ─── Activity 6: Reaction ──────────────────────────────────────────────────
 export async function saveReactionResult(result: ReactionActivityResult): Promise<string> {
+  await ensureAuth();
   const docRef = await addDoc(collection(db, 'reaction_results'), {
     ...result,
+    uid: auth.currentUser?.uid,
     createdAt: Timestamp.fromDate(result.createdAt),
     attempts: result.attempts.map(a => ({
       ...a, timestamp: Timestamp.fromDate(a.timestamp),
@@ -129,8 +156,10 @@ export async function getReactionLeaderboard(): Promise<ReactionActivityResult[]
 
 // ─── Activity 7: Breathing ─────────────────────────────────────────────────
 export async function saveBreathingResult(result: BreathingActivityResult): Promise<string> {
+  await ensureAuth();
   const docRef = await addDoc(collection(db, 'breathing_results'), {
     ...result,
+    uid: auth.currentUser?.uid,
     createdAt: Timestamp.fromDate(result.createdAt),
     attempts: result.attempts.map(a => ({
       ...a, timestamp: Timestamp.fromDate(a.timestamp),
