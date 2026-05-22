@@ -16,22 +16,23 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.youngholee.stemmlab"
     },
-    "android": {
-      "package": "com.youngholee.stemmlab",
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
-      },
-      "edgeToEdgeEnabled": true,
-      "permissions": [
-        "RECORD_AUDIO",
-        "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION",
-        "CAMERA",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE"
-      ]
-    },
+   "android": {
+  "package": "com.youngho_lee.stemmlab",
+  "adaptiveIcon": {
+    "foregroundImage": "./assets/adaptive-icon.png",
+    "backgroundColor": "#ffffff"
+  },
+  "edgeToEdgeEnabled": true,
+  "googleMobileAdsAppId": "ca-app-pub-3940256099942544~3347511713",
+  "permissions": [
+    "RECORD_AUDIO",
+    "ACCESS_FINE_LOCATION",
+    "ACCESS_COARSE_LOCATION",
+    "CAMERA",
+    "READ_EXTERNAL_STORAGE",
+    "WRITE_EXTERNAL_STORAGE"
+  ]
+},
     "web": {
       "favicon": "./assets/favicon.png"
     },
