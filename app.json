@@ -20,7 +20,7 @@
       "package": "com.youngho_lee.stemmlab",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#0D2137"
       },
       "edgeToEdgeEnabled": true,
       "googleMobileAdsAppId": "ca-app-pub-7811468202724510~9588365969",
